@@ -23,7 +23,7 @@ public class AssetBookRegisterDto {
 
     private Long assetItemId;
     private String assetNo;
-    private String assetUnit;
+    private Integer isSetItem;
     private Long assetMajorCategoryId;
     private Long assetOwnerId;
     private String allocationType;
@@ -70,6 +70,10 @@ public class AssetBookRegisterDto {
     private BigDecimal accumulatedDepriciation;
     private BigDecimal assetBookValue;
     private String assetApprovalStatus;
+
+    private java.util.List<AssetBookItemSpecDto> itemSpecifications;
+    private java.util.List<AssetAllocationHistoryDto> allocationHistory;
+    private java.util.List<AssetRemarksHistoryDto> remarksHistory;
 
     // Audit Info
     private Long createdUserId;

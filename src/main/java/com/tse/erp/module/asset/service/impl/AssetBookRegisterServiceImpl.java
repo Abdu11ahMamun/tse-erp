@@ -1,7 +1,9 @@
 package com.tse.erp.module.asset.service.impl;
 
+import com.tse.erp.common.AppConstants;
 import com.tse.erp.common.StatusUtil;
 import com.tse.erp.common.ValidationUtil;
+import com.tse.erp.security.CurrentUser;
 import com.tse.erp.exception.BadRequestException;
 import com.tse.erp.exception.DuplicateResourceException;
 import com.tse.erp.exception.ResourceNotFoundException;
@@ -9,12 +11,26 @@ import com.tse.erp.module.accounting.repository.AfmSupplierInfoRepository;
 import com.tse.erp.module.admin.entity.BusinessUnit;
 import com.tse.erp.module.admin.repository.BusinessGroupRepository;
 import com.tse.erp.module.admin.repository.BusinessUnitRepository;
+import com.tse.erp.module.asset.dto.AssetAllocationHistoryDto;
+import com.tse.erp.module.asset.dto.AssetBookItemSpecDto;
 import com.tse.erp.module.asset.dto.AssetBookRegisterDto;
+import com.tse.erp.module.asset.dto.AssetRemarksHistoryDto;
+import com.tse.erp.module.asset.entity.AssetAllocationHistory;
+import com.tse.erp.module.asset.entity.AssetBookItemSpec;
 import com.tse.erp.module.asset.entity.AssetBookRegister;
+import com.tse.erp.module.asset.entity.AssetRemarksHistory;
+import com.tse.erp.module.asset.repository.AssetAllocationHistoryRepository;
+import com.tse.erp.module.asset.repository.AssetBookItemSpecRepository;
 import com.tse.erp.module.asset.repository.AssetBookRegisterRepository;
 import com.tse.erp.module.asset.repository.AssetItemRepository;
+import com.tse.erp.module.asset.repository.AssetLocationRepository;
+import com.tse.erp.module.asset.repository.AssetLookupValueRepository;
+import com.tse.erp.module.asset.repository.AssetRemarksHistoryRepository;
 import com.tse.erp.module.asset.repository.DepriCategoryRepository;
 import com.tse.erp.module.asset.service.AssetBookRegisterService;
+import com.tse.erp.module.item.repository.ItemMasterRepository;
+import com.tse.erp.module.item.repository.ItemSpecificationRepository;
+import com.tse.erp.module.hr.entity.Department;
 import com.tse.erp.module.hr.repository.DepartmentRepository;
 import com.tse.erp.module.hr.repository.EmployeeRepository;
 import lombok.RequiredArgsConstructor;
@@ -23,6 +39,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 @Service
@@ -37,6 +56,13 @@ public class AssetBookRegisterServiceImpl implements AssetBookRegisterService {
     private final EmployeeRepository employeeRepository;
     private final AfmSupplierInfoRepository afmSupplierInfoRepository;
     private final DepriCategoryRepository depriCategoryRepository;
+    private final AssetBookItemSpecRepository assetBookItemSpecRepository;
+    private final AssetLookupValueRepository assetLookupValueRepository;
+    private final ItemMasterRepository itemMasterRepository;
+    private final ItemSpecificationRepository itemSpecificationRepository;
+    private final AssetAllocationHistoryRepository assetAllocationHistoryRepository;
+    private final AssetRemarksHistoryRepository assetRemarksHistoryRepository;
+    private final AssetLocationRepository assetLocationRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -59,7 +85,9 @@ public class AssetBookRegisterServiceImpl implements AssetBookRegisterService {
         AssetBookRegister entity = new AssetBookRegister();
         validateAndApply(entity, dto, null);
         entity.setId(null);
-        return toDto(repository.save(entity));
+        AssetBookRegister saved = repository.save(entity);
+        saveItemSpecs(saved.getId(), saved.getBgId(), saved.getBuId(), dto.getItemSpecifications());
+        return toDto(saved);
     }
 
     @Override
@@ -67,7 +95,10 @@ public class AssetBookRegisterServiceImpl implements AssetBookRegisterService {
     public AssetBookRegisterDto updateAssetBookRegister(Long id, AssetBookRegisterDto dto) {
         AssetBookRegister existing = findEntity(id);
         validateAndApply(existing, dto, id);
-        return toDto(repository.save(existing));
+        applyUpdateAudit(existing);
+        AssetBookRegister saved = repository.saveAndFlush(existing);
+        saveItemSpecs(id, saved.getBgId(), saved.getBuId(), dto.getItemSpecifications());
+        return toDto(saved);
     }
 
     @Override
@@ -75,14 +106,206 @@ public class AssetBookRegisterServiceImpl implements AssetBookRegisterService {
     public AssetBookRegisterDto changeStatus(Long id, Integer status) {
         AssetBookRegister entity = findEntity(id);
         entity.setStatus(StatusUtil.validate(status));
-        return toDto(repository.save(entity));
+        applyUpdateAudit(entity);
+        return toDto(repository.saveAndFlush(entity));
+    }
+
+    private void applyUpdateAudit(AssetBookRegister entity) {
+        entity.setUpdatedDatetime(LocalDateTime.now());
+        entity.setUpdatedApp(AppConstants.APP_NAME);
+        CurrentUser.get().ifPresent(u -> {
+            entity.setUpdatedUserId(u.userId());
+            entity.setUpdatedEmpId(u.empId());
+        });
     }
 
     @Override
     @Transactional
     public void deleteAssetBookRegister(Long id) {
         AssetBookRegister entity = findEntity(id);
+        assetBookItemSpecRepository.deleteByAssetBookId(id);
         repository.delete(entity);
+    }
+
+    private List<AssetBookItemSpecDto> getItemSpecsForBook(Long assetBookId) {
+        if (assetBookId == null) return Collections.emptyList();
+        List<AssetBookItemSpec> list = assetBookItemSpecRepository.findByAssetBookIdOrderBySlNoAscIdAsc(assetBookId);
+        if (list == null || list.isEmpty()) return Collections.emptyList();
+
+        return list.stream().map(spec -> {
+            String itemName = itemMasterRepository.findById(spec.getAssetItemId())
+                    .map(com.tse.erp.module.item.entity.ItemMaster::getItemName)
+                    .orElseGet(() -> assetItemRepository.findById(spec.getAssetItemId())
+                            .map(com.tse.erp.module.asset.entity.AssetItem::getItemName)
+                            .orElse(""));
+            String specName = itemSpecificationRepository.findById(spec.getItemSpecId())
+                    .map(com.tse.erp.module.item.entity.ItemSpecification::getSpecName)
+                    .orElseGet(() -> assetLookupValueRepository.findById(spec.getItemSpecId())
+                            .map(com.tse.erp.module.asset.entity.AssetLookupValue::getValue)
+                            .orElse(""));
+            return AssetBookItemSpecDto.builder()
+                    .id(spec.getId())
+                    .assetBookId(spec.getAssetBookId())
+                    .slNo(spec.getSlNo())
+                    .assetItemId(spec.getAssetItemId())
+                    .assetItemName(itemName)
+                    .itemSpecId(spec.getItemSpecId())
+                    .itemSpecName(specName)
+                    .itemSpecValue(spec.getItemSpecValue())
+                    .isRequired(spec.getIsRequired())
+                    .build();
+        }).toList();
+    }
+
+    private void saveItemSpecs(Long assetBookId, Long bgId, Long buId, List<AssetBookItemSpecDto> specDtos) {
+        assetBookItemSpecRepository.deleteByAssetBookId(assetBookId);
+        if (specDtos == null || specDtos.isEmpty()) {
+            return;
+        }
+
+        List<AssetBookItemSpec> entities = new ArrayList<>();
+        for (int i = 0; i < specDtos.size(); i++) {
+            AssetBookItemSpecDto d = specDtos.get(i);
+            if (d == null) continue;
+
+            Long assetItemId = (d.getAssetItemId() != null && d.getAssetItemId() > 0) ? d.getAssetItemId() : null;
+            if (assetItemId == null && d.getAssetItemName() != null && !d.getAssetItemName().trim().isEmpty()) {
+                String name = d.getAssetItemName().trim();
+                assetItemId = itemMasterRepository.findAll().stream()
+                        .filter(item -> name.equalsIgnoreCase(item.getItemName()))
+                        .map(com.tse.erp.module.item.entity.ItemMaster::getId)
+                        .findFirst()
+                        .orElseGet(() -> assetItemRepository.findAll().stream()
+                                .filter(item -> name.equalsIgnoreCase(item.getItemName()))
+                                .map(com.tse.erp.module.asset.entity.AssetItem::getId)
+                                .findFirst()
+                                .orElse(null));
+            }
+            if (assetItemId == null) continue;
+
+            Long itemSpecId = (d.getItemSpecId() != null && d.getItemSpecId() > 0) ? d.getItemSpecId() : null;
+            if (itemSpecId == null && d.getItemSpecName() != null && !d.getItemSpecName().trim().isEmpty()) {
+                String searchVal = d.getItemSpecName().trim();
+                itemSpecId = itemSpecificationRepository.findAll().stream()
+                        .filter(is -> searchVal.equalsIgnoreCase(is.getSpecName()))
+                        .map(com.tse.erp.module.item.entity.ItemSpecification::getId)
+                        .findFirst()
+                        .orElseGet(() -> assetLookupValueRepository.findAll().stream()
+                                .filter(lv -> searchVal.equalsIgnoreCase(lv.getValue()))
+                                .map(com.tse.erp.module.asset.entity.AssetLookupValue::getId)
+                                .findFirst()
+                                .orElse(null));
+            }
+            if (itemSpecId == null) continue;
+
+            AssetBookItemSpec spec = AssetBookItemSpec.builder()
+                    .bgId(bgId)
+                    .buId(buId)
+                    .assetBookId(assetBookId)
+                    .slNo(d.getSlNo() != null ? d.getSlNo() : i + 1)
+                    .assetItemId(assetItemId)
+                    .itemSpecId(itemSpecId)
+                    .itemSpecValue(d.getItemSpecValue() != null ? d.getItemSpecValue().trim() : null)
+                    .isRequired(d.getIsRequired() != null ? d.getIsRequired() : 1)
+                    .build();
+            spec.setStatus(1);
+            spec.setCreatedApp(AppConstants.APP_NAME);
+            CurrentUser.get().ifPresent(u -> {
+                spec.setCreatedUserId(u.userId());
+                spec.setCreatedEmpId(u.empId());
+            });
+            entities.add(spec);
+        }
+        if (!entities.isEmpty()) {
+            assetBookItemSpecRepository.saveAll(entities);
+        }
+    }
+
+    private List<AssetAllocationHistoryDto> getAllocationHistoryForBook(Long assetBookId) {
+        if (assetBookId == null || assetAllocationHistoryRepository == null) return Collections.emptyList();
+        List<AssetAllocationHistory> list = assetAllocationHistoryRepository.findByAssetBookIdOrderByFromDateDescIdDesc(assetBookId);
+        if (list == null || list.isEmpty()) return Collections.emptyList();
+
+        java.util.Map<Long, String> employeeMap = new java.util.HashMap<>();
+        return list.stream().map(e -> {
+            String refName = "";
+            if (e.getReferenceId() != null) {
+                String aType = e.getAllocationType() != null ? e.getAllocationType().trim().toLowerCase() : "";
+                if (aType.contains("location")) {
+                    refName = assetLocationRepository != null
+                            ? assetLocationRepository.findById(e.getReferenceId())
+                                .map(loc -> (loc.getLocationCode() != null && !loc.getLocationCode().trim().isEmpty())
+                                        ? loc.getLocationCode().trim() + " - " + loc.getLocationName()
+                                        : loc.getLocationName())
+                                .orElse("Loc #" + e.getReferenceId())
+                            : "Loc #" + e.getReferenceId();
+                } else if (aType.contains("department")) {
+                    refName = departmentRepository.findById(e.getReferenceId())
+                            .map(Department::getDepartmentName)
+                            .orElse("Dept #" + e.getReferenceId());
+                } else {
+                    refName = employeeMap.computeIfAbsent(e.getReferenceId(), id ->
+                            employeeRepository.findById(id)
+                                    .map(emp -> {
+                                        String code = emp.getEmployeeCode() != null ? emp.getEmployeeCode().trim() : "";
+                                        String name = emp.getEmployeeName() != null ? emp.getEmployeeName().trim() : "";
+                                        return (code.isEmpty() ? name : code + " - " + name);
+                                    })
+                                    .orElse("Ref #" + id)
+                    );
+                }
+            }
+            return AssetAllocationHistoryDto.builder()
+                    .id(e.getId())
+                    .bgId(e.getBgId())
+                    .buId(e.getBuId())
+                    .assetBookId(e.getAssetBookId())
+                    .allocationType(e.getAllocationType())
+                    .referenceId(e.getReferenceId())
+                    .referenceName(refName)
+                    .usagesStatus(e.getUsagesStatus())
+                    .assetCondition(e.getAssetCondition())
+                    .fromDate(e.getFromDate())
+                    .toDate(e.getToDate())
+                    .duration(e.getDuration())
+                    .assetStatus(e.getAssetStatus())
+                    .createdUserId(e.getCreatedUserId())
+                    .createdEmpId(e.getCreatedEmpId())
+                    .createdDatetime(e.getCreatedDatetime())
+                    .updatedUserId(e.getUpdatedUserId())
+                    .updatedEmpId(e.getUpdatedEmpId())
+                    .updatedDatetime(e.getUpdatedDatetime())
+                    .createdApp(e.getCreatedApp())
+                    .updatedApp(e.getUpdatedApp())
+                    .status(e.getStatus())
+                    .build();
+        }).toList();
+    }
+
+    private List<AssetRemarksHistoryDto> getRemarksHistoryForBook(Long assetBookId) {
+        if (assetBookId == null || assetRemarksHistoryRepository == null) return Collections.emptyList();
+        List<AssetRemarksHistory> list = assetRemarksHistoryRepository.findByAssetBookIdOrderByRemarksDateDescIdDesc(assetBookId);
+        if (list == null || list.isEmpty()) return Collections.emptyList();
+
+        return list.stream().map(e -> AssetRemarksHistoryDto.builder()
+                .id(e.getId())
+                .bgId(e.getBgId())
+                .buId(e.getBuId())
+                .assetBookId(e.getAssetBookId())
+                .remarksDate(e.getRemarksDate())
+                .remarksInDetails(e.getRemarksInDetails())
+                .remarksSources(e.getRemarksSources())
+                .createdUserId(e.getCreatedUserId())
+                .createdEmpId(e.getCreatedEmpId())
+                .createdDatetime(e.getCreatedDatetime())
+                .updatedUserId(e.getUpdatedUserId())
+                .updatedEmpId(e.getUpdatedEmpId())
+                .updatedDatetime(e.getUpdatedDatetime())
+                .createdApp(e.getCreatedApp())
+                .updatedApp(e.getUpdatedApp())
+                .status(e.getStatus())
+                .build()
+        ).toList();
     }
 
     private AssetBookRegister findEntity(Long id) {
@@ -119,18 +342,33 @@ public class AssetBookRegisterServiceImpl implements AssetBookRegisterService {
             }
         }
 
-        // FK validations if provided
-        if (d.getAssetItemId() != null && !assetItemRepository.existsById(d.getAssetItemId())) {
+        // FK validations if provided (supports ItemMaster and legacy AssetItem)
+        if (d.getAssetItemId() != null
+                && !itemMasterRepository.existsById(d.getAssetItemId())
+                && !assetItemRepository.existsById(d.getAssetItemId())) {
             throw new ResourceNotFoundException("Asset Item not found with id: " + d.getAssetItemId());
         }
-        if (d.getAssetMajorCategoryId() != null && !assetItemRepository.existsById(d.getAssetMajorCategoryId())) {
-            throw new ResourceNotFoundException("Asset Major Category (Asset Item) not found with id: " + d.getAssetMajorCategoryId());
+        if (d.getAssetMajorCategoryId() != null && !depriCategoryRepository.existsById(d.getAssetMajorCategoryId())) {
+            throw new ResourceNotFoundException("Asset Major Category (Depreciation Category) not found with id: " + d.getAssetMajorCategoryId());
         }
         if (d.getAssetOwnerId() != null && !departmentRepository.existsById(d.getAssetOwnerId())) {
             throw new ResourceNotFoundException("Asset Owner (Department) not found with id: " + d.getAssetOwnerId());
         }
-        if (d.getAllocationRefId() != null && !employeeRepository.existsById(d.getAllocationRefId())) {
-            throw new ResourceNotFoundException("Allocation Employee not found with id: " + d.getAllocationRefId());
+        if (d.getAllocationRefId() != null) {
+            String allocType = d.getAllocationType() != null ? d.getAllocationType().trim().toLowerCase() : "";
+            if (allocType.contains("location")) {
+                if (assetLocationRepository != null && !assetLocationRepository.existsById(d.getAllocationRefId())) {
+                    throw new ResourceNotFoundException("Allocation Location not found with id: " + d.getAllocationRefId());
+                }
+            } else if (allocType.contains("department")) {
+                if (!departmentRepository.existsById(d.getAllocationRefId())) {
+                    throw new ResourceNotFoundException("Allocation Department not found with id: " + d.getAllocationRefId());
+                }
+            } else {
+                if (!employeeRepository.existsById(d.getAllocationRefId())) {
+                    throw new ResourceNotFoundException("Allocation Employee not found with id: " + d.getAllocationRefId());
+                }
+            }
         }
         if (d.getSupplierId() != null && !afmSupplierInfoRepository.existsById(d.getSupplierId())) {
             throw new ResourceNotFoundException("Supplier not found with id: " + d.getSupplierId());
@@ -153,7 +391,7 @@ public class AssetBookRegisterServiceImpl implements AssetBookRegisterService {
         target.setBuId(d.getBuId());
         target.setAssetItemId(d.getAssetItemId());
         target.setAssetNo(assetNo);
-        target.setAssetUnit(ValidationUtil.optionalText(d.getAssetUnit(), "Asset unit", 20));
+        target.setIsSetItem(d.getIsSetItem() != null ? d.getIsSetItem() : 0);
         target.setAssetMajorCategoryId(d.getAssetMajorCategoryId());
         target.setAssetOwnerId(d.getAssetOwnerId());
         target.setAllocationType(ValidationUtil.optionalText(d.getAllocationType(), "Allocation type", 50));
@@ -214,7 +452,7 @@ public class AssetBookRegisterServiceImpl implements AssetBookRegisterService {
                 .buId(e.getBuId())
                 .assetItemId(e.getAssetItemId())
                 .assetNo(e.getAssetNo())
-                .assetUnit(e.getAssetUnit())
+                .isSetItem(e.getIsSetItem() != null ? e.getIsSetItem() : 0)
                 .assetMajorCategoryId(e.getAssetMajorCategoryId())
                 .assetOwnerId(e.getAssetOwnerId())
                 .allocationType(e.getAllocationType())
@@ -256,6 +494,9 @@ public class AssetBookRegisterServiceImpl implements AssetBookRegisterService {
                 .accumulatedDepriciation(e.getAccumulatedDepriciation())
                 .assetBookValue(e.getAssetBookValue())
                 .assetApprovalStatus(e.getAssetApprovalStatus())
+                .itemSpecifications(getItemSpecsForBook(e.getId()))
+                .allocationHistory(getAllocationHistoryForBook(e.getId()))
+                .remarksHistory(getRemarksHistoryForBook(e.getId()))
                 .createdUserId(e.getCreatedUserId())
                 .createdEmpId(e.getCreatedEmpId())
                 .createdDatetime(e.getCreatedDatetime())

@@ -17,6 +17,13 @@ public interface AssetItemRepository
     List<AssetItem> findByItemGroupIdAndItemNameIgnoreCase(
             Long itemGroupId, String itemName);
 
+    List<AssetItem> findByBuIdAndItemGroupIdIsNullAndItemNameIgnoreCase(
+            Long buId, String itemName);
+
+    boolean existsByAssetNoIgnoreCase(String assetNo);
+
+    java.util.Optional<AssetItem> findByAssetNoIgnoreCase(String assetNo);
+
     boolean existsByItemGroupId(Long itemGroupId);
 
     boolean existsByAssetDepriCatId(Long assetDepriCatId);

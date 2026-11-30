@@ -1,6 +1,8 @@
 package com.tse.erp.module.asset.service.impl;
 
+import com.tse.erp.common.AppConstants;
 import com.tse.erp.common.StatusUtil;
+import com.tse.erp.security.CurrentUser;
 import com.tse.erp.exception.BadRequestException;
 import com.tse.erp.exception.DuplicateResourceException;
 import com.tse.erp.exception.ResourceNotFoundException;
@@ -14,6 +16,7 @@ import com.tse.erp.module.asset.service.AssetUomService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 @Service
@@ -89,6 +92,12 @@ public class AssetUomServiceImpl implements AssetUomService {
         if (assetUom.getStatus() != null) {
             existing.setStatus(assetUom.getStatus());
         }
+        existing.setUpdatedDatetime(LocalDateTime.now());
+        existing.setUpdatedApp(AppConstants.APP_NAME);
+        CurrentUser.get().ifPresent(u -> {
+            existing.setUpdatedUserId(u.userId());
+            existing.setUpdatedEmpId(u.empId());
+        });
 
         return assetUomRepository.save(existing);
     }

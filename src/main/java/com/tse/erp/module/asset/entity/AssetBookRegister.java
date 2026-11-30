@@ -33,9 +33,8 @@ public class AssetBookRegister extends BaseEntity {
     @Column(name = "asset_no", length = 50)
     private String assetNo;
 
-    // set / piece
-    @Column(name = "asset_unit", length = 20)
-    private String assetUnit;
+    @Column(name = "is_set_item", columnDefinition = "TINYINT DEFAULT 0")
+    private Integer isSetItem;
 
     // fk; table: asset_item
     @Column(name = "asset_major_category_id")
@@ -48,7 +47,7 @@ public class AssetBookRegister extends BaseEntity {
     @Column(name = "allocation_type", length = 50)
     private String allocationType;
 
-    // fk; table: hr_employee
+    // fk; table: hr_employee or asset_location or hr_dept, hr_dept_group
     @Column(name = "allocation_ref_id")
     private Long allocationRefId;
 

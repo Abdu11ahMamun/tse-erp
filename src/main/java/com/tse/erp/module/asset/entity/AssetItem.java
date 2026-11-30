@@ -26,17 +26,20 @@ public class AssetItem extends BaseEntity {
     @Column(name = "item_name", nullable = false, length = 100)
     private String itemName;
 
-    @Column(name = "item_group_id", nullable = false)
+    @Column(name = "item_group_id")
     private Long itemGroupId;
 
-    @Column(name = "asset_depri_cat_id", nullable = false)
+    @Column(name = "asset_depri_cat_id")
     private Long assetDepriCatId;
 
-    @Column(name = "uom_id", nullable = false)
+    @Column(name = "uom_id")
     private Long uomId;
 
     @Column(name = "item_piece_or_set", length = 20)
     private String itemPieceOrSet;
+
+    @Column(name = "asset_no", length = 50, unique = true)
+    private String assetNo;
 
     @Transient
     private java.util.List<AssetItemSet> itemSets;

@@ -46,7 +46,7 @@ public class AssetItemServiceImpl implements AssetItemService {
                 ? assetItemRepository.findAllByOrderByIdDesc()
                 : assetItemRepository.findByBuIdOrderByIdDesc(buId);
         for (AssetItem item : items) {
-            item.setItemSets(assetItemSetRepository.findByItemIdOrderBySortOrderAscIdAsc(item.getId()));
+            item.setItemSets(getItemSetsForAssetItem(item.getId()));
         }
         return items;
     }
@@ -56,13 +56,13 @@ public class AssetItemServiceImpl implements AssetItemService {
         AssetItem item = assetItemRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "Asset Item not found with id: " + id));
-        item.setItemSets(assetItemSetRepository.findByItemIdOrderBySortOrderAscIdAsc(id));
+        item.setItemSets(getItemSetsForAssetItem(id));
         return item;
     }
 
     @Override
     public List<AssetItemSet> getItemSetsByItemId(Long itemId) {
-        return assetItemSetRepository.findByItemIdOrderBySortOrderAscIdAsc(itemId);
+        return getItemSetsForAssetItem(itemId);
     }
 
     @Override
@@ -77,45 +77,79 @@ public class AssetItemServiceImpl implements AssetItemService {
         StatusUtil.validate(item.getStatus());
 
         String name = item.getItemName().trim();
-        boolean exists = !assetItemRepository
-                .findByItemGroupIdAndItemNameIgnoreCase(
-                        item.getItemGroupId(), name)
-                .isEmpty();
+        boolean exists = item.getItemGroupId() != null
+                ? !assetItemRepository
+                        .findByItemGroupIdAndItemNameIgnoreCase(
+                                item.getItemGroupId(), name)
+                        .isEmpty()
+                : !assetItemRepository
+                        .findByBuIdAndItemGroupIdIsNullAndItemNameIgnoreCase(
+                                item.getBuId(), name)
+                        .isEmpty();
         if (exists) {
             throw new DuplicateResourceException(
-                    "Item name already exists in this Asset Group: " + name);
+                    item.getItemGroupId() != null
+                            ? "Item name already exists in this Asset Group: " + name
+                            : "Item name already exists: " + name);
+        }
+
+        String assetNo = item.getAssetNo() != null ? item.getAssetNo().trim() : null;
+        if (assetNo == null || assetNo.isEmpty()) {
+            throw new BadRequestException("Asset No cannot be empty");
+        }
+        if (assetItemRepository.existsByAssetNoIgnoreCase(assetNo)) {
+            throw new DuplicateResourceException("Asset No already exists: " + assetNo);
         }
 
         List<AssetItemSet> incomingSets = item.getItemSets();
 
         item.setId(null);
         item.setItemName(name);
+        item.setAssetNo(assetNo);
         item.setItemPieceOrSet(normalizePieceOrSet(item.getItemPieceOrSet()));
         AssetItem saved = assetItemRepository.save(item);
 
-        if ("Set".equalsIgnoreCase(saved.getItemPieceOrSet()) && incomingSets != null && !incomingSets.isEmpty()) {
-            List<AssetItemSet> toSave = new ArrayList<>();
-            for (int i = 0; i < incomingSets.size(); i++) {
-                AssetItemSet setRow = incomingSets.get(i);
-                if (setRow.getItemName() == null || setRow.getItemName().trim().isEmpty()) {
-                    continue;
+        if ("Set".equalsIgnoreCase(saved.getItemPieceOrSet())) {
+            if (incomingSets != null && !incomingSets.isEmpty()) {
+                List<AssetItemSet> toSave = new ArrayList<>();
+                for (int i = 0; i < incomingSets.size(); i++) {
+                    AssetItemSet setRow = incomingSets.get(i);
+                    setRow.setId(null);
+                    setRow.setBgId(saved.getBgId());
+                    setRow.setBuId(saved.getBuId());
+                    setRow.setAssetItemId(saved.getId());
+                    if (setRow.getItemId() == null) {
+                        setRow.setItemId(saved.getId());
+                    }
+                    BigDecimal sortOrder = setRow.getSortOrder() != null ? setRow.getSortOrder() : BigDecimal.valueOf(i + 1);
+                    setRow.setSortOrder(sortOrder);
+                    setRow.setAssetNo(generateChildAssetNo(saved.getAssetNo(), sortOrder, i + 1));
+                    if (setRow.getStatus() == null) {
+                        setRow.setStatus(1);
+                    }
+                    setRow.setCreatedApp(AppConstants.APP_NAME);
+                    toSave.add(setRow);
                 }
-                setRow.setId(null);
-                setRow.setBgId(saved.getBgId());
-                setRow.setBuId(saved.getBuId());
-                setRow.setItemId(saved.getId());
-                setRow.setItemName(setRow.getItemName().trim());
-                setRow.setSortOrder(setRow.getSortOrder() != null ? setRow.getSortOrder() : BigDecimal.valueOf(i + 1));
-                if (setRow.getStatus() == null) {
-                    setRow.setStatus(1);
+                if (!toSave.isEmpty()) {
+                    assetItemSetRepository.saveAll(toSave);
                 }
-                setRow.setCreatedApp(AppConstants.APP_NAME);
-                toSave.add(setRow);
+                saved.setItemSets(toSave);
+            } else {
+                saved.setItemSets(Collections.emptyList());
             }
-            if (!toSave.isEmpty()) {
-                assetItemSetRepository.saveAll(toSave);
-            }
-            saved.setItemSets(toSave);
+        } else if ("Piece".equalsIgnoreCase(saved.getItemPieceOrSet())) {
+            AssetItemSet autoSet = AssetItemSet.builder()
+                    .bgId(saved.getBgId())
+                    .buId(saved.getBuId())
+                    .assetItemId(saved.getId())
+                    .itemId(saved.getId())
+                    .sortOrder(BigDecimal.ONE)
+                    .assetNo(generateChildAssetNo(saved.getAssetNo(), BigDecimal.ONE, 1))
+                    .build();
+            autoSet.setStatus(1);
+            autoSet.setCreatedApp(AppConstants.APP_NAME);
+            AssetItemSet savedSet = assetItemSetRepository.save(autoSet);
+            saved.setItemSets(Collections.singletonList(savedSet));
         } else {
             saved.setItemSets(Collections.emptyList());
         }
@@ -137,19 +171,39 @@ public class AssetItemServiceImpl implements AssetItemService {
         StatusUtil.validate(item.getStatus());
 
         String name = item.getItemName().trim();
-        boolean duplicateExists = assetItemRepository
-                .findByItemGroupIdAndItemNameIgnoreCase(
-                        item.getItemGroupId(), name)
-                .stream()
-                .anyMatch(x -> !x.getId().equals(id));
+        boolean duplicateExists = item.getItemGroupId() != null
+                ? assetItemRepository
+                        .findByItemGroupIdAndItemNameIgnoreCase(
+                                item.getItemGroupId(), name)
+                        .stream()
+                        .anyMatch(x -> !x.getId().equals(id))
+                : assetItemRepository
+                        .findByBuIdAndItemGroupIdIsNullAndItemNameIgnoreCase(
+                                item.getBuId(), name)
+                        .stream()
+                        .anyMatch(x -> !x.getId().equals(id));
         if (duplicateExists) {
             throw new DuplicateResourceException(
-                    "Item name already exists in this Asset Group: " + name);
+                    item.getItemGroupId() != null
+                            ? "Item name already exists in this Asset Group: " + name
+                            : "Item name already exists: " + name);
+        }
+
+        String assetNo = item.getAssetNo() != null ? item.getAssetNo().trim() : null;
+        if (assetNo == null || assetNo.isEmpty()) {
+            throw new BadRequestException("Asset No cannot be empty");
+        }
+        boolean assetNoDuplicate = assetItemRepository.findByAssetNoIgnoreCase(assetNo)
+                .filter(other -> !other.getId().equals(id))
+                .isPresent();
+        if (assetNoDuplicate) {
+            throw new DuplicateResourceException("Asset No already exists: " + assetNo);
         }
 
         existing.setBgId(item.getBgId());
         existing.setBuId(item.getBuId());
         existing.setItemName(name);
+        existing.setAssetNo(assetNo);
         existing.setItemGroupId(item.getItemGroupId());
         existing.setAssetDepriCatId(item.getAssetDepriCatId());
         existing.setUomId(item.getUomId());
@@ -161,7 +215,7 @@ public class AssetItemServiceImpl implements AssetItemService {
         AssetItem saved = assetItemRepository.save(existing);
 
         // Synchronize AssetItemSet rows
-        List<AssetItemSet> currentDbSets = assetItemSetRepository.findByItemIdOrderBySortOrderAscIdAsc(id);
+        List<AssetItemSet> currentDbSets = getItemSetsForAssetItem(id);
         Map<Long, AssetItemSet> dbSetMap = new HashMap<>();
         for (AssetItemSet s : currentDbSets) {
             if (s.getId() != null) {
@@ -170,23 +224,42 @@ public class AssetItemServiceImpl implements AssetItemService {
         }
 
         List<AssetItemSet> incomingSets = item.getItemSets();
-        Set<Long> incomingIds = new HashSet<>();
-        List<AssetItemSet> toSave = new ArrayList<>();
 
-        if ("Set".equalsIgnoreCase(saved.getItemPieceOrSet()) && incomingSets != null) {
+        if ("Piece".equalsIgnoreCase(saved.getItemPieceOrSet())) {
+            // For Piece items, existing AssetItemSet records must NOT be deleted.
+            // Sync BG, BU, and status with parent item if any exist.
+            if (!currentDbSets.isEmpty()) {
+                for (AssetItemSet dbSet : currentDbSets) {
+                    dbSet.setBgId(saved.getBgId());
+                    dbSet.setBuId(saved.getBuId());
+                    if (saved.getStatus() != null) {
+                        dbSet.setStatus(saved.getStatus());
+                    }
+                    dbSet.setAssetNo(generateChildAssetNo(saved.getAssetNo(), dbSet.getSortOrder(), 1));
+                    dbSet.setUpdatedApp(AppConstants.APP_NAME);
+                }
+                assetItemSetRepository.saveAll(currentDbSets);
+            }
+        } else if ("Set".equalsIgnoreCase(saved.getItemPieceOrSet()) && incomingSets != null) {
+            Set<Long> incomingIds = new HashSet<>();
+            List<AssetItemSet> toSave = new ArrayList<>();
+
             for (int i = 0; i < incomingSets.size(); i++) {
                 AssetItemSet row = incomingSets.get(i);
-                if (row.getItemName() == null || row.getItemName().trim().isEmpty()) {
-                    continue;
-                }
+                BigDecimal sortOrder = row.getSortOrder() != null ? row.getSortOrder() : BigDecimal.valueOf(i + 1);
                 if (row.getId() != null && dbSetMap.containsKey(row.getId())) {
                     incomingIds.add(row.getId());
                     AssetItemSet existingSet = dbSetMap.get(row.getId());
                     existingSet.setBgId(saved.getBgId());
                     existingSet.setBuId(saved.getBuId());
-                    existingSet.setItemId(saved.getId());
-                    existingSet.setItemName(row.getItemName().trim());
-                    existingSet.setSortOrder(row.getSortOrder() != null ? row.getSortOrder() : BigDecimal.valueOf(i + 1));
+                    existingSet.setAssetItemId(saved.getId());
+                    if (row.getItemId() != null) {
+                        existingSet.setItemId(row.getItemId());
+                    } else if (existingSet.getItemId() == null) {
+                        existingSet.setItemId(saved.getId());
+                    }
+                    existingSet.setSortOrder(sortOrder);
+                    existingSet.setAssetNo(generateChildAssetNo(saved.getAssetNo(), sortOrder, i + 1));
                     if (row.getStatus() != null) {
                         existingSet.setStatus(row.getStatus());
                     }
@@ -196,31 +269,32 @@ public class AssetItemServiceImpl implements AssetItemService {
                     AssetItemSet newSet = AssetItemSet.builder()
                             .bgId(saved.getBgId())
                             .buId(saved.getBuId())
-                            .itemId(saved.getId())
-                            .itemName(row.getItemName().trim())
-                            .sortOrder(row.getSortOrder() != null ? row.getSortOrder() : BigDecimal.valueOf(i + 1))
+                            .assetItemId(saved.getId())
+                            .itemId(row.getItemId() != null ? row.getItemId() : saved.getId())
+                            .sortOrder(sortOrder)
+                            .assetNo(generateChildAssetNo(saved.getAssetNo(), sortOrder, i + 1))
                             .build();
                     newSet.setStatus(row.getStatus() != null ? row.getStatus() : 1);
                     newSet.setCreatedApp(AppConstants.APP_NAME);
                     toSave.add(newSet);
                 }
             }
-        }
 
-        List<AssetItemSet> toDelete = new ArrayList<>();
-        for (AssetItemSet dbSet : currentDbSets) {
-            if (!incomingIds.contains(dbSet.getId())) {
-                toDelete.add(dbSet);
+            List<AssetItemSet> toDelete = new ArrayList<>();
+            for (AssetItemSet dbSet : currentDbSets) {
+                if (!incomingIds.contains(dbSet.getId())) {
+                    toDelete.add(dbSet);
+                }
+            }
+            if (!toDelete.isEmpty()) {
+                assetItemSetRepository.deleteAll(toDelete);
+            }
+            if (!toSave.isEmpty()) {
+                assetItemSetRepository.saveAll(toSave);
             }
         }
-        if (!toDelete.isEmpty()) {
-            assetItemSetRepository.deleteAll(toDelete);
-        }
-        if (!toSave.isEmpty()) {
-            assetItemSetRepository.saveAll(toSave);
-        }
 
-        saved.setItemSets(assetItemSetRepository.findByItemIdOrderBySortOrderAscIdAsc(id));
+        saved.setItemSets(getItemSetsForAssetItem(id));
         return saved;
     }
 
@@ -232,8 +306,25 @@ public class AssetItemServiceImpl implements AssetItemService {
             throw new BadRequestException(
                     "Cannot delete: Specifications are mapped to this Asset Item");
         }
+        assetItemSetRepository.deleteByAssetItemId(id);
         assetItemSetRepository.deleteByItemId(id);
         assetItemRepository.delete(existing);
+    }
+
+    private String generateChildAssetNo(String parentAssetNo, BigDecimal sortOrder, int fallbackIndex) {
+        if (parentAssetNo == null || parentAssetNo.trim().isEmpty()) {
+            return null;
+        }
+        int order = sortOrder != null ? sortOrder.intValue() : fallbackIndex;
+        return String.format("%s%02d", parentAssetNo.trim(), order);
+    }
+
+    private List<AssetItemSet> getItemSetsForAssetItem(Long assetItemId) {
+        List<AssetItemSet> sets = assetItemSetRepository.findByAssetItemIdOrderBySortOrderAscIdAsc(assetItemId);
+        if (sets == null || sets.isEmpty()) {
+            sets = assetItemSetRepository.findByItemIdOrderBySortOrderAscIdAsc(assetItemId);
+        }
+        return sets != null ? sets : Collections.emptyList();
     }
 
     private void validateParents(Long bgId, Long buId) {
@@ -276,7 +367,7 @@ public class AssetItemServiceImpl implements AssetItemService {
 
     private void validateItemGroup(Long groupId, Long buId) {
         if (groupId == null) {
-            throw new BadRequestException("Item group cannot be empty");
+            return;
         }
 
         AssetGroup group = assetGroupRepository.findById(groupId)
@@ -295,8 +386,7 @@ public class AssetItemServiceImpl implements AssetItemService {
 
     private void validateDepriCategory(Long categoryId, Long buId) {
         if (categoryId == null) {
-            throw new BadRequestException(
-                    "Depreciation category cannot be empty");
+            return;
         }
 
         DepriCategory category = depriCategoryRepository.findById(categoryId)
@@ -316,7 +406,7 @@ public class AssetItemServiceImpl implements AssetItemService {
 
     private void validateUom(Long uomId, Long buId) {
         if (uomId == null) {
-            throw new BadRequestException("UOM cannot be empty");
+            return;
         }
 
         AssetUom uom = assetUomRepository.findById(uomId)

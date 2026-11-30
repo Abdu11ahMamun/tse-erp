@@ -1,5 +1,6 @@
 package com.tse.erp.module.asset.entity;
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
 import com.tse.erp.common.BaseEntity;
 import jakarta.persistence.*;
 import lombok.*;
@@ -13,6 +14,7 @@ import java.math.BigDecimal;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
+@JsonIgnoreProperties(ignoreUnknown = true)
 public class AssetItemSet extends BaseEntity {
 
     @Id
@@ -25,12 +27,16 @@ public class AssetItemSet extends BaseEntity {
     @Column(name = "bu_id", nullable = false)
     private Long buId;
 
+    //asset_item table pk id inserted as foreign key
+    @Column(name = "asset_item_id", nullable = false)
+    private Long assetItemId;
+
     @Column(name = "item_id", nullable = false)
     private Long itemId;
 
-    @Column(name = "item_name", nullable = false, length = 150)
-    private String itemName;
-
     @Column(name = "sort_order", precision = 12, scale = 4)
     private BigDecimal sortOrder;
+
+    @Column(name = "asset_no", length = 50, unique = true)
+    private String assetNo;
 }

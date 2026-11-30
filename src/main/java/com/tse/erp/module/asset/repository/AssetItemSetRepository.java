@@ -9,9 +9,19 @@ import java.util.List;
 @Repository
 public interface AssetItemSetRepository extends JpaRepository<AssetItemSet, Long> {
 
+    List<AssetItemSet> findByAssetItemIdOrderBySortOrderAscIdAsc(Long assetItemId);
+
+    void deleteByAssetItemId(Long assetItemId);
+
+    boolean existsByAssetItemId(Long assetItemId);
+
     List<AssetItemSet> findByItemIdOrderBySortOrderAscIdAsc(Long itemId);
 
     void deleteByItemId(Long itemId);
 
     boolean existsByItemId(Long itemId);
+
+    boolean existsByAssetNoIgnoreCase(String assetNo);
+
+    java.util.Optional<AssetItemSet> findByAssetNoIgnoreCase(String assetNo);
 }
