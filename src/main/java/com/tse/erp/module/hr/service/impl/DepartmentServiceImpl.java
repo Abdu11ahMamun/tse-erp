@@ -15,6 +15,7 @@ import com.tse.erp.module.hr.repository.DepartmentGroupRepository;
 import com.tse.erp.module.hr.repository.DeptDesigMapRepository;
 import com.tse.erp.module.hr.repository.DepartmentRepository;
 import com.tse.erp.module.hr.service.DepartmentService;
+import com.tse.erp.security.CurrentUser;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -55,6 +56,8 @@ public class DepartmentServiceImpl implements DepartmentService {
 
     @Override
     public Department createDepartment(Department department) {
+        // The unit comes from the logged-in user's token, not from the form.
+        department.setBuId(resolveBuId(department.getBuId(), null));
         validateGroup(department.getBgId());
         validateUnit(department.getBgId(), department.getBuId());
         validateDepartmentName(department.getDepartmentName());
@@ -96,6 +99,7 @@ public class DepartmentServiceImpl implements DepartmentService {
     public Department updateDepartment(Long id, Department department) {
         Department existing = getDepartmentById(id);
 
+        department.setBuId(resolveBuId(department.getBuId(), existing.getBuId()));
         validateGroup(department.getBgId());
         validateUnit(department.getBgId(), department.getBuId());
         validateDepartmentName(department.getDepartmentName());
@@ -165,6 +169,21 @@ public class DepartmentServiceImpl implements DepartmentService {
         }
 
         departmentRepository.delete(existing);
+    }
+
+    /**
+     * Business Unit of the record: an existing unit is kept on update; otherwise it
+     * is taken from the logged-in user's token. The request value is only a fallback
+     * for users without a unit (e.g. group-level admins).
+     */
+    private Long resolveBuId(Long requested, Long existing) {
+        if (existing != null && existing > 0) {
+            return existing;
+        }
+        return CurrentUser.get()
+                .map(user -> user.buId())
+                .filter(id -> id != null && id > 0)
+                .orElse(requested);
     }
 
     private void validateUnit(Long bgId, Long buId) {
