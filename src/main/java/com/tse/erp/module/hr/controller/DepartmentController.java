@@ -18,9 +18,10 @@ public class DepartmentController {
 
     @GetMapping
     public ResponseEntity<List<Department>> getAllDepartments(
-            @RequestParam(required = false) Long bgId) {
+            @RequestParam(required = false) Long bgId,
+            @RequestParam(required = false) Long buId) {
         return ResponseEntity.ok(
-                departmentService.getAllDepartments(bgId));
+                departmentService.getAllDepartments(bgId, buId));
     }
 
     @GetMapping("/{id}")

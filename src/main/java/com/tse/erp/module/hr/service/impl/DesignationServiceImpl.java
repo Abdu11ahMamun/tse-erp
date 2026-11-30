@@ -5,7 +5,9 @@ import com.tse.erp.common.ValidationUtil;
 import com.tse.erp.exception.BadRequestException;
 import com.tse.erp.exception.DuplicateResourceException;
 import com.tse.erp.exception.ResourceNotFoundException;
+import com.tse.erp.module.admin.entity.BusinessUnit;
 import com.tse.erp.module.admin.repository.BusinessGroupRepository;
+import com.tse.erp.module.admin.repository.BusinessUnitRepository;
 import com.tse.erp.module.hr.entity.Designation;
 import com.tse.erp.module.hr.repository.DeptDesigMapRepository;
 import com.tse.erp.module.hr.repository.DesignationGroupRepository;
@@ -22,15 +24,22 @@ public class DesignationServiceImpl implements DesignationService {
 
     private final DesignationRepository designationRepository;
     private final BusinessGroupRepository businessGroupRepository;
+    private final BusinessUnitRepository businessUnitRepository;
     private final DesignationGroupRepository designationGroupRepository;
     private final DeptDesigMapRepository deptDesigMapRepository;
 
     @Override
-    public List<Designation> getAllDesignations(Long bgId) {
-        if (bgId == null) {
-            return designationRepository.findAllByOrderByIdDesc();
+    public List<Designation> getAllDesignations(Long bgId, Long buId) {
+        if (bgId != null && buId != null) {
+            return designationRepository.findByBgIdAndBuIdOrderByIdDesc(bgId, buId);
         }
-        return designationRepository.findByBgIdOrderByIdDesc(bgId);
+        if (buId != null) {
+            return designationRepository.findByBuIdOrderByIdDesc(buId);
+        }
+        if (bgId != null) {
+            return designationRepository.findByBgIdOrderByIdDesc(bgId);
+        }
+        return designationRepository.findAllByOrderByIdDesc();
     }
 
     @Override
@@ -43,6 +52,7 @@ public class DesignationServiceImpl implements DesignationService {
     @Override
     public Designation createDesignation(Designation designation) {
         validateGroup(designation.getBgId());
+        validateUnit(designation.getBgId(), designation.getBuId());
         validateDesignationName(designation.getDesignationName());
         validateShortName(designation.getShortName());
         validateSortOrder(designation.getSortOrder());
@@ -52,8 +62,8 @@ public class DesignationServiceImpl implements DesignationService {
         String shortName = normalizeShortName(designation.getShortName());
 
         boolean nameExists = !designationRepository
-                .findByBgIdAndDesignationNameIgnoreCase(
-                        designation.getBgId(), name)
+                .findByBuIdAndDesignationNameIgnoreCase(
+                        designation.getBuId(), name)
                 .isEmpty();
         if (nameExists) {
             throw new DuplicateResourceException(
@@ -62,8 +72,8 @@ public class DesignationServiceImpl implements DesignationService {
 
         if (shortName != null) {
             boolean shortExists = !designationRepository
-                    .findByBgIdAndShortNameIgnoreCase(
-                            designation.getBgId(), shortName)
+                    .findByBuIdAndShortNameIgnoreCase(
+                            designation.getBuId(), shortName)
                     .isEmpty();
             if (shortExists) {
                 throw new DuplicateResourceException(
@@ -83,6 +93,7 @@ public class DesignationServiceImpl implements DesignationService {
         Designation existing = getDesignationById(id);
 
         validateGroup(designation.getBgId());
+        validateUnit(designation.getBgId(), designation.getBuId());
         validateDesignationName(designation.getDesignationName());
         validateShortName(designation.getShortName());
         validateSortOrder(designation.getSortOrder());
@@ -92,8 +103,8 @@ public class DesignationServiceImpl implements DesignationService {
         String shortName = normalizeShortName(designation.getShortName());
 
         boolean nameDuplicate = designationRepository
-                .findByBgIdAndDesignationNameIgnoreCase(
-                        designation.getBgId(), name)
+                .findByBuIdAndDesignationNameIgnoreCase(
+                        designation.getBuId(), name)
                 .stream()
                 .anyMatch(x -> !x.getId().equals(id));
         if (nameDuplicate) {
@@ -103,8 +114,8 @@ public class DesignationServiceImpl implements DesignationService {
 
         if (shortName != null) {
             boolean shortDuplicate = designationRepository
-                    .findByBgIdAndShortNameIgnoreCase(
-                            designation.getBgId(), shortName)
+                    .findByBuIdAndShortNameIgnoreCase(
+                            designation.getBuId(), shortName)
                     .stream()
                     .anyMatch(x -> !x.getId().equals(id));
             if (shortDuplicate) {
@@ -114,6 +125,7 @@ public class DesignationServiceImpl implements DesignationService {
         }
 
         existing.setBgId(designation.getBgId());
+        existing.setBuId(designation.getBuId());
         existing.setDesignationName(name);
         existing.setShortName(shortName);
         existing.setSortOrder(designation.getSortOrder());
@@ -140,6 +152,20 @@ public class DesignationServiceImpl implements DesignationService {
         }
 
         designationRepository.delete(existing);
+    }
+
+    private void validateUnit(Long bgId, Long buId) {
+        if (buId == null) {
+            throw new BadRequestException(
+                    "Business Unit id cannot be empty");
+        }
+        BusinessUnit unit = businessUnitRepository.findById(buId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Business Unit not found with id: " + buId));
+        if (!java.util.Objects.equals(unit.getBgId(), bgId)) {
+            throw new BadRequestException(
+                    "Business Unit does not belong to the Business Group");
+        }
     }
 
     private void validateGroup(Long bgId) {

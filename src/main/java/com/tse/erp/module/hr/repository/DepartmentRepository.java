@@ -14,9 +14,13 @@ public interface DepartmentRepository
 
     List<Department> findByBgIdOrderByIdDesc(Long bgId);
 
-    List<Department> findByBgIdAndDepartmentNameIgnoreCase(
-            Long bgId, String departmentName);
+    List<Department> findByBuIdOrderByIdDesc(Long buId);
 
-    List<Department> findByBgIdAndShortNameIgnoreCase(
-            Long bgId, String shortName);
+    List<Department> findByBgIdAndBuIdOrderByIdDesc(Long bgId, Long buId);
+
+    List<Department> findByBuIdAndDepartmentNameIgnoreCase(
+            Long buId, String departmentName);
+
+    List<Department> findByBuIdAndShortNameIgnoreCase(
+            Long buId, String shortName);
 }
