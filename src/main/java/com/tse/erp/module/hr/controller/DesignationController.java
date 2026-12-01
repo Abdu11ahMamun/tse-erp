@@ -18,9 +18,10 @@ public class DesignationController {
 
     @GetMapping
     public ResponseEntity<List<Designation>> getAllDesignations(
-            @RequestParam(required = false) Long bgId) {
+            @RequestParam(required = false) Long bgId,
+            @RequestParam(required = false) Long buId) {
         return ResponseEntity.ok(
-                designationService.getAllDesignations(bgId));
+                designationService.getAllDesignations(bgId, buId));
     }
 
     @GetMapping("/{id}")

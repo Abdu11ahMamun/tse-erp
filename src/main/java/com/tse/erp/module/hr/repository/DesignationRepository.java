@@ -14,9 +14,13 @@ public interface DesignationRepository
 
     List<Designation> findByBgIdOrderByIdDesc(Long bgId);
 
-    List<Designation> findByBgIdAndDesignationNameIgnoreCase(
-            Long bgId, String designationName);
+    List<Designation> findByBuIdOrderByIdDesc(Long buId);
 
-    List<Designation> findByBgIdAndShortNameIgnoreCase(
-            Long bgId, String shortName);
+    List<Designation> findByBgIdAndBuIdOrderByIdDesc(Long bgId, Long buId);
+
+    List<Designation> findByBuIdAndDesignationNameIgnoreCase(
+            Long buId, String designationName);
+
+    List<Designation> findByBuIdAndShortNameIgnoreCase(
+            Long buId, String shortName);
 }

@@ -6,7 +6,7 @@ import java.util.List;
 
 public interface DesignationService {
 
-    List<Designation> getAllDesignations(Long bgId);
+    List<Designation> getAllDesignations(Long bgId, Long buId);
 
     Designation getDesignationById(Long id);
 

@@ -6,7 +6,7 @@ import java.util.List;
 
 public interface DepartmentService {
 
-    List<Department> getAllDepartments(Long bgId);
+    List<Department> getAllDepartments(Long bgId, Long buId);
 
     Department getDepartmentById(Long id);
 

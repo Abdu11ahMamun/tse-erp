@@ -20,6 +20,9 @@ public class Department extends BaseEntity {
     @Column(name = "bg_id", nullable = false)
     private Long bgId;
 
+    @Column(name = "bu_id", nullable = false)
+    private Long buId;
+
     @Column(name = "department_name", nullable = false, length = 50)
     private String departmentName;
 

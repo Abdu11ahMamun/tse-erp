@@ -5,7 +5,9 @@ import com.tse.erp.common.ValidationUtil;
 import com.tse.erp.exception.BadRequestException;
 import com.tse.erp.exception.DuplicateResourceException;
 import com.tse.erp.exception.ResourceNotFoundException;
+import com.tse.erp.module.admin.entity.BusinessUnit;
 import com.tse.erp.module.admin.repository.BusinessGroupRepository;
+import com.tse.erp.module.admin.repository.BusinessUnitRepository;
 import com.tse.erp.module.asset.repository.AssetGroupRepository;
 import com.tse.erp.module.asset.repository.AssetLocationRepository;
 import com.tse.erp.module.hr.entity.Department;
@@ -13,6 +15,7 @@ import com.tse.erp.module.hr.repository.DepartmentGroupRepository;
 import com.tse.erp.module.hr.repository.DeptDesigMapRepository;
 import com.tse.erp.module.hr.repository.DepartmentRepository;
 import com.tse.erp.module.hr.service.DepartmentService;
+import com.tse.erp.security.CurrentUser;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
@@ -24,17 +27,24 @@ public class DepartmentServiceImpl implements DepartmentService {
 
     private final DepartmentRepository departmentRepository;
     private final BusinessGroupRepository businessGroupRepository;
+    private final BusinessUnitRepository businessUnitRepository;
     private final AssetGroupRepository assetGroupRepository;
     private final DepartmentGroupRepository departmentGroupRepository;
     private final DeptDesigMapRepository deptDesigMapRepository;
     private final AssetLocationRepository assetLocationRepository;
 
     @Override
-    public List<Department> getAllDepartments(Long bgId) {
-        if (bgId == null) {
-            return departmentRepository.findAllByOrderByIdDesc();
+    public List<Department> getAllDepartments(Long bgId, Long buId) {
+        if (bgId != null && buId != null) {
+            return departmentRepository.findByBgIdAndBuIdOrderByIdDesc(bgId, buId);
         }
-        return departmentRepository.findByBgIdOrderByIdDesc(bgId);
+        if (buId != null) {
+            return departmentRepository.findByBuIdOrderByIdDesc(buId);
+        }
+        if (bgId != null) {
+            return departmentRepository.findByBgIdOrderByIdDesc(bgId);
+        }
+        return departmentRepository.findAllByOrderByIdDesc();
     }
 
     @Override
@@ -46,7 +56,10 @@ public class DepartmentServiceImpl implements DepartmentService {
 
     @Override
     public Department createDepartment(Department department) {
+        // The unit comes from the logged-in user's token, not from the form.
+        department.setBuId(resolveBuId(department.getBuId(), null));
         validateGroup(department.getBgId());
+        validateUnit(department.getBgId(), department.getBuId());
         validateDepartmentName(department.getDepartmentName());
         validateShortName(department.getShortName());
         validateSortOrder(department.getSortOrder());
@@ -56,8 +69,8 @@ public class DepartmentServiceImpl implements DepartmentService {
         String shortName = normalizeShortName(department.getShortName());
 
         boolean nameExists = !departmentRepository
-                .findByBgIdAndDepartmentNameIgnoreCase(
-                        department.getBgId(), name)
+                .findByBuIdAndDepartmentNameIgnoreCase(
+                        department.getBuId(), name)
                 .isEmpty();
         if (nameExists) {
             throw new DuplicateResourceException(
@@ -66,8 +79,8 @@ public class DepartmentServiceImpl implements DepartmentService {
 
         if (shortName != null) {
             boolean shortExists = !departmentRepository
-                    .findByBgIdAndShortNameIgnoreCase(
-                            department.getBgId(), shortName)
+                    .findByBuIdAndShortNameIgnoreCase(
+                            department.getBuId(), shortName)
                     .isEmpty();
             if (shortExists) {
                 throw new DuplicateResourceException(
@@ -86,7 +99,9 @@ public class DepartmentServiceImpl implements DepartmentService {
     public Department updateDepartment(Long id, Department department) {
         Department existing = getDepartmentById(id);
 
+        department.setBuId(resolveBuId(department.getBuId(), existing.getBuId()));
         validateGroup(department.getBgId());
+        validateUnit(department.getBgId(), department.getBuId());
         validateDepartmentName(department.getDepartmentName());
         validateShortName(department.getShortName());
         validateSortOrder(department.getSortOrder());
@@ -96,8 +111,8 @@ public class DepartmentServiceImpl implements DepartmentService {
         String shortName = normalizeShortName(department.getShortName());
 
         boolean nameDuplicate = departmentRepository
-                .findByBgIdAndDepartmentNameIgnoreCase(
-                        department.getBgId(), name)
+                .findByBuIdAndDepartmentNameIgnoreCase(
+                        department.getBuId(), name)
                 .stream()
                 .anyMatch(x -> !x.getId().equals(id));
         if (nameDuplicate) {
@@ -107,8 +122,8 @@ public class DepartmentServiceImpl implements DepartmentService {
 
         if (shortName != null) {
             boolean shortDuplicate = departmentRepository
-                    .findByBgIdAndShortNameIgnoreCase(
-                            department.getBgId(), shortName)
+                    .findByBuIdAndShortNameIgnoreCase(
+                            department.getBuId(), shortName)
                     .stream()
                     .anyMatch(x -> !x.getId().equals(id));
             if (shortDuplicate) {
@@ -118,6 +133,7 @@ public class DepartmentServiceImpl implements DepartmentService {
         }
 
         existing.setBgId(department.getBgId());
+        existing.setBuId(department.getBuId());
         existing.setDepartmentName(name);
         existing.setShortName(shortName);
         existing.setSortOrder(department.getSortOrder());
@@ -153,6 +169,35 @@ public class DepartmentServiceImpl implements DepartmentService {
         }
 
         departmentRepository.delete(existing);
+    }
+
+    /**
+     * Business Unit of the record: an existing unit is kept on update; otherwise it
+     * is taken from the logged-in user's token. The request value is only a fallback
+     * for users without a unit (e.g. group-level admins).
+     */
+    private Long resolveBuId(Long requested, Long existing) {
+        if (existing != null && existing > 0) {
+            return existing;
+        }
+        return CurrentUser.get()
+                .map(user -> user.buId())
+                .filter(id -> id != null && id > 0)
+                .orElse(requested);
+    }
+
+    private void validateUnit(Long bgId, Long buId) {
+        if (buId == null) {
+            throw new BadRequestException(
+                    "Business Unit id cannot be empty");
+        }
+        BusinessUnit unit = businessUnitRepository.findById(buId)
+                .orElseThrow(() -> new ResourceNotFoundException(
+                        "Business Unit not found with id: " + buId));
+        if (!java.util.Objects.equals(unit.getBgId(), bgId)) {
+            throw new BadRequestException(
+                    "Business Unit does not belong to the Business Group");
+        }
     }
 
     private void validateGroup(Long bgId) {
