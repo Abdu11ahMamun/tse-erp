@@ -245,6 +245,19 @@ public class UserAssignmentServiceImpl implements UserAssignmentService {
             }
         }
 
+        // The user's current unit (users.bu_id) has to stay an active unit of the user.
+        if (user.getBuId() != null) {
+            boolean currentStillActive = rowsToSave.stream()
+                    .anyMatch(row -> user.getBuId().equals(row.getBuId())
+                            && (row.getStatus() == null || isActive(row.getStatus())));
+            if (!currentStillActive) {
+                throw new BadRequestException(
+                        "Cannot remove the user's current Business Unit ("
+                                + user.getBuId()
+                                + "). Change the user's Business Unit first.");
+            }
+        }
+
         userBuMapRepository.saveAll(rowsToSave);
         return getBusinessUnits(userId);
     }

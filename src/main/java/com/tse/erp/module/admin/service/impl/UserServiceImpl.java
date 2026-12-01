@@ -6,6 +6,7 @@ import com.tse.erp.exception.DuplicateResourceException;
 import com.tse.erp.exception.ResourceNotFoundException;
 import com.tse.erp.module.admin.entity.BusinessUnit;
 import com.tse.erp.module.admin.entity.User;
+import com.tse.erp.module.admin.entity.UserBuMap;
 import com.tse.erp.module.admin.entity.UserEmplMap;
 import com.tse.erp.module.admin.repository.*;
 import com.tse.erp.module.admin.service.UserService;
@@ -35,6 +36,7 @@ public class UserServiceImpl implements UserService {
     private final BusinessGroupRepository businessGroupRepository;
     private final BusinessUnitRepository businessUnitRepository;
     private final UserTypeRepository userTypeRepository;
+    private final UserBuMapRepository userBuMapRepository;
 
     @Override
     public List<User> getAllUsers() {
@@ -113,6 +115,7 @@ public class UserServiceImpl implements UserService {
         // fromDate, toDate request theke jemon ashe temon save hoy
 
         User saved = userRepository.save(user);
+        ensureUnitMapped(saved);
 
         if (employee != null) {
             UserEmplMap map = new UserEmplMap();
@@ -201,6 +204,7 @@ public class UserServiceImpl implements UserService {
         }
 
         User saved = userRepository.save(existing);
+        ensureUnitMapped(saved);
         attachEmployeeId(saved);
         return saved;
     }
@@ -367,6 +371,28 @@ public class UserServiceImpl implements UserService {
             throw new BadRequestException(
                     "Valid From Date cannot be after Valid To Date");
         }
+    }
+
+    /**
+     * users.bu_id is the user's current unit and must always be one of the units in
+     * admin_users_bu_map. Add (or re-activate) the map row so the two never disagree.
+     */
+    private void ensureUnitMapped(User user) {
+        if (user.getId() == null || user.getBuId() == null) {
+            return;
+        }
+        UserBuMap row = userBuMapRepository
+                .findByUserIdOrderByIdAsc(user.getId()).stream()
+                .filter(r -> user.getBuId().equals(r.getBuId()))
+                .findFirst()
+                .orElse(null);
+        if (row == null) {
+            row = new UserBuMap();
+            row.setUserId(user.getId());
+            row.setBuId(user.getBuId());
+        }
+        row.setStatus(1);
+        userBuMapRepository.save(row);
     }
 
     // bgId/buId dile exist ar match kore kina check
