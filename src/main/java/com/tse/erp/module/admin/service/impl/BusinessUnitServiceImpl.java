@@ -18,6 +18,7 @@ public class BusinessUnitServiceImpl
 
     private final BusinessUnitRepository businessUnitRepository;
     private final BusinessGroupRepository businessGroupRepository;
+    private final BusinessUnitReferenceChecker referenceChecker;
 
     @Override
     public List<BusinessUnit> getAllBusinessUnits() {
@@ -183,6 +184,16 @@ public class BusinessUnitServiceImpl
     @Override
     public void deleteBusinessUnit(Long id) {
         BusinessUnit existing = getBusinessUnitById(id);
+
+        // A unit that users, HR, asset, accounts ... still point at must not be deleted,
+        // otherwise those rows keep a bu_id that no longer exists.
+        List<String> usedBy = referenceChecker.findReferencingTables(id);
+        if (!usedBy.isEmpty()) {
+            throw new BadRequestException(
+                    "Cannot delete: Business Unit is still used in "
+                            + String.join(", ", usedBy));
+        }
+
         businessUnitRepository.delete(existing);
     }
 
