@@ -49,6 +49,11 @@ public class AssetBookRegisterController {
         return ResponseEntity.ok(service.changeStatus(id, status));
     }
 
+    @PatchMapping("/{id}/approve")
+    public ResponseEntity<AssetBookRegisterDto> approve(@PathVariable Long id) {
+        return ResponseEntity.ok(service.approveAssetBookRegister(id));
+    }
+
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         service.deleteAssetBookRegister(id);

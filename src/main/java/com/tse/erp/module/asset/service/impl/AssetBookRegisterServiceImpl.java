@@ -39,7 +39,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -108,6 +110,52 @@ public class AssetBookRegisterServiceImpl implements AssetBookRegisterService {
         entity.setStatus(StatusUtil.validate(status));
         applyUpdateAudit(entity);
         return toDto(repository.saveAndFlush(entity));
+    }
+
+    @Override
+    @Transactional
+    public AssetBookRegisterDto approveAssetBookRegister(Long id) {
+        AssetBookRegister entity = findEntity(id);
+        if ("Approved".equalsIgnoreCase(entity.getAssetApprovalStatus())) {
+            throw new BadRequestException("Asset Book Register is already approved.");
+        }
+
+        entity.setAssetApprovalStatus("Approved");
+        applyUpdateAudit(entity);
+        AssetBookRegister saved = repository.saveAndFlush(entity);
+
+        LocalDate fromDate = saved.getAllocationDate() != null ? saved.getAllocationDate() : LocalDate.now();
+        AssetAllocationHistory history = AssetAllocationHistory.builder()
+                .bgId(saved.getBgId())
+                .buId(saved.getBuId())
+                .assetBookId(saved.getId())
+                .allocationType(saved.getAllocationType())
+                .allocationRefId(saved.getAllocationRefId())
+                .usagesStatus(saved.getUsageStatus())
+                .assetCondition(saved.getAssetCondition())
+                .fromDate(fromDate)
+                .toDate(null)
+                .duration(calculateDuration(fromDate, null))
+                .assetStatus(saved.getAssetStatus())
+                .build();
+        history.setStatus(1);
+        history.setCreatedDatetime(LocalDateTime.now());
+        history.setCreatedApp(AppConstants.APP_NAME);
+        CurrentUser.get().ifPresent(u -> {
+            history.setCreatedUserId(u.userId());
+            history.setCreatedEmpId(u.empId());
+        });
+        assetAllocationHistoryRepository.saveAndFlush(history);
+
+        return toDto(saved);
+    }
+
+    private String calculateDuration(LocalDate fromDate, LocalDate toDate) {
+        if (fromDate == null) return null;
+        LocalDate endDate = toDate != null ? toDate : LocalDate.now();
+        long days = ChronoUnit.DAYS.between(fromDate, endDate);
+        if (days < 0) days = 0;
+        return days == 1 ? "1 Day" : days + " Days";
     }
 
     private void applyUpdateAudit(AssetBookRegister entity) {
@@ -229,22 +277,22 @@ public class AssetBookRegisterServiceImpl implements AssetBookRegisterService {
         java.util.Map<Long, String> employeeMap = new java.util.HashMap<>();
         return list.stream().map(e -> {
             String refName = "";
-            if (e.getReferenceId() != null) {
+            if (e.getAllocationRefId() != null) {
                 String aType = e.getAllocationType() != null ? e.getAllocationType().trim().toLowerCase() : "";
                 if (aType.contains("location")) {
                     refName = assetLocationRepository != null
-                            ? assetLocationRepository.findById(e.getReferenceId())
+                            ? assetLocationRepository.findById(e.getAllocationRefId())
                                 .map(loc -> (loc.getLocationCode() != null && !loc.getLocationCode().trim().isEmpty())
                                         ? loc.getLocationCode().trim() + " - " + loc.getLocationName()
                                         : loc.getLocationName())
-                                .orElse("Loc #" + e.getReferenceId())
-                            : "Loc #" + e.getReferenceId();
+                                .orElse("Loc #" + e.getAllocationRefId())
+                            : "Loc #" + e.getAllocationRefId();
                 } else if (aType.contains("department")) {
-                    refName = departmentRepository.findById(e.getReferenceId())
+                    refName = departmentRepository.findById(e.getAllocationRefId())
                             .map(Department::getDepartmentName)
-                            .orElse("Dept #" + e.getReferenceId());
+                            .orElse("Dept #" + e.getAllocationRefId());
                 } else {
-                    refName = employeeMap.computeIfAbsent(e.getReferenceId(), id ->
+                    refName = employeeMap.computeIfAbsent(e.getAllocationRefId(), id ->
                             employeeRepository.findById(id)
                                     .map(emp -> {
                                         String code = emp.getEmployeeCode() != null ? emp.getEmployeeCode().trim() : "";
@@ -255,19 +303,24 @@ public class AssetBookRegisterServiceImpl implements AssetBookRegisterService {
                     );
                 }
             }
+            String computedDuration = e.getToDate() == null
+                    ? calculateDuration(e.getFromDate(), null)
+                    : (e.getDuration() != null && !e.getDuration().isBlank()
+                            ? e.getDuration()
+                            : calculateDuration(e.getFromDate(), e.getToDate()));
             return AssetAllocationHistoryDto.builder()
                     .id(e.getId())
                     .bgId(e.getBgId())
                     .buId(e.getBuId())
                     .assetBookId(e.getAssetBookId())
                     .allocationType(e.getAllocationType())
-                    .referenceId(e.getReferenceId())
+                    .allocationRefId(e.getAllocationRefId())
                     .referenceName(refName)
                     .usagesStatus(e.getUsagesStatus())
                     .assetCondition(e.getAssetCondition())
                     .fromDate(e.getFromDate())
                     .toDate(e.getToDate())
-                    .duration(e.getDuration())
+                    .duration(computedDuration)
                     .assetStatus(e.getAssetStatus())
                     .createdUserId(e.getCreatedUserId())
                     .createdEmpId(e.getCreatedEmpId())
@@ -437,7 +490,13 @@ public class AssetBookRegisterServiceImpl implements AssetBookRegisterService {
 
         target.setAccumulatedDepriciation(scale(d.getAccumulatedDepriciation()));
         target.setAssetBookValue(scale(d.getAssetBookValue()));
-        target.setAssetApprovalStatus(ValidationUtil.optionalText(d.getAssetApprovalStatus(), "Asset approval status", 50));
+        String approvalStatus = ValidationUtil.optionalText(d.getAssetApprovalStatus(), "Asset approval status", 50);
+        if (approvalStatus == null) {
+            approvalStatus = target.getAssetApprovalStatus() != null && !target.getAssetApprovalStatus().isBlank()
+                    ? target.getAssetApprovalStatus()
+                    : "Draft";
+        }
+        target.setAssetApprovalStatus(approvalStatus);
     }
 
     private BigDecimal scale(BigDecimal val) {

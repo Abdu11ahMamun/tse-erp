@@ -47,7 +47,7 @@ public class AssetBookRegister extends BaseEntity {
     @Column(name = "allocation_type", length = 50)
     private String allocationType;
 
-    // fk; table: hr_employee or asset_location or hr_dept, hr_dept_group
+    // fk; table: hr_employee or asset_location or (hr_dept, hr_dept_group)
     @Column(name = "allocation_ref_id")
     private Long allocationRefId;
 
