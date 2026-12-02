@@ -16,5 +16,7 @@ public interface AssetBookRegisterService {
 
     AssetBookRegisterDto changeStatus(Long id, Integer status);
 
+    AssetBookRegisterDto approveAssetBookRegister(Long id);
+
     void deleteAssetBookRegister(Long id);
 }

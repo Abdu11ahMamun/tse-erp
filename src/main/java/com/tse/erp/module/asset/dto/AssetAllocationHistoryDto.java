@@ -21,7 +21,7 @@ public class AssetAllocationHistoryDto {
     private Long buId;
     private Long assetBookId;
     private String allocationType;
-    private Long referenceId;
+    private Long allocationRefId;
     private String referenceName;
     private String usagesStatus;
     private String assetCondition;

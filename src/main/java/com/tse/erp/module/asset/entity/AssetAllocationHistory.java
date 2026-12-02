@@ -34,9 +34,9 @@ public class AssetAllocationHistory extends BaseEntity {
     @Column(name = "allocation_type", length = 50)
     private String allocationType;
 
-    // fk; table: hr_employee
-    @Column(name = "reference_id")
-    private Long referenceId;
+    // fk; table: hr_employee or asset_location or (hr_dept, hr_dept_group)
+    @Column(name = "allocation_ref_id")
+    private Long allocationRefId;
 
     @Column(name = "usages_status", length = 50)
     private String usagesStatus;
