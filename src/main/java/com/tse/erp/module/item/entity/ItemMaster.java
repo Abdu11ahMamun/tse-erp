@@ -43,6 +43,9 @@ public class ItemMaster extends BaseEntity {
     @Column(name = "is_sales_item", columnDefinition = "TINYINT DEFAULT 0")
     private Integer isSalesItem;
 
+    @Column(name = "sales_rate_type", length = 30)
+    private String salesRateType;
+
     @Column(name = "is_import_item", columnDefinition = "TINYINT DEFAULT 0")
     private Integer isImportItem;
 
@@ -64,6 +67,10 @@ public class ItemMaster extends BaseEntity {
 
     @Column(name = "asset_nature", length = 50)
     private String assetNature;
+
+    // fk; table: hr_dept (via hr_dept_group.dept_id)
+    @Column(name = "asset_owner_id")
+    private Long assetOwnerId;
 
     @Column(name = "hs_code", length = 50)
     private String hsCode;
@@ -111,7 +118,11 @@ public class ItemMaster extends BaseEntity {
     @Column(name = "item_category_id")
     private Long itemCategoryId;
 
-    // fk; table: inv_item_store
-    @Column(name = "item_store_id")
-    private Long itemStoreId;
+    // fk; table: inv_item_store (comma-separated store IDs for multiselect)
+    @Column(name = "item_store_id", length = 500)
+    private String itemStoreId;
+
+    // fk; table: inv_item_warehouse (comma-separated warehouse IDs for multiselect)
+    @Column(name = "item_warehouse_id", length = 500)
+    private String itemWarehouseId;
 }

@@ -16,12 +16,16 @@ import com.tse.erp.module.asset.entity.AssetLookupValue;
 import com.tse.erp.module.asset.entity.AssetUom;
 import com.tse.erp.module.asset.repository.AssetLookupValueRepository;
 import com.tse.erp.module.asset.repository.AssetUomRepository;
+import com.tse.erp.module.hr.entity.Department;
 import com.tse.erp.module.hr.entity.Employee;
+import com.tse.erp.module.hr.repository.DepartmentRepository;
 import com.tse.erp.module.hr.repository.EmployeeRepository;
 import com.tse.erp.module.inventory.entity.InvItemCategory;
 import com.tse.erp.module.inventory.entity.InvItemStore;
+import com.tse.erp.module.inventory.entity.InvItemWarehouse;
 import com.tse.erp.module.inventory.repository.InvItemCategoryRepository;
 import com.tse.erp.module.inventory.repository.InvItemStoreRepository;
+import com.tse.erp.module.inventory.repository.InvItemWarehouseRepository;
 import com.tse.erp.module.item.dto.ItemMasterRequestDto;
 import com.tse.erp.module.item.dto.ItemMasterResponseDto;
 import com.tse.erp.module.item.dto.ItemMasterSetDto;
@@ -52,11 +56,13 @@ public class ItemMasterServiceImpl implements ItemMasterService {
     private final BusinessGroupRepository businessGroupRepository;
     private final BusinessUnitRepository businessUnitRepository;
     private final UserRepository userRepository;
+    private final DepartmentRepository departmentRepository;
     private final EmployeeRepository employeeRepository;
     private final AssetLookupValueRepository assetLookupValueRepository;
     private final AssetUomRepository assetUomRepository;
     private final InvItemCategoryRepository invItemCategoryRepository;
     private final InvItemStoreRepository invItemStoreRepository;
+    private final InvItemWarehouseRepository invItemWarehouseRepository;
     private final ItemSpecicationMapRepository itemSpecicationMapRepository;
     private final ItemSpecificationRepository itemSpecificationRepository;
     private final ItemMasterSetRepository itemMasterSetRepository;
@@ -103,28 +109,41 @@ public class ItemMasterServiceImpl implements ItemMasterService {
 
         StatusUtil.validate(request.getStatus());
 
+        int isAsset = request.getIsAssetItem() != null ? request.getIsAssetItem() : 0;
+        int isSales = request.getIsSalesItem() != null ? request.getIsSalesItem() : 0;
+        int isImport = request.getIsImportItem() != null ? request.getIsImportItem() : 0;
+        String salesRateType = isSales == 1
+                ? (request.getSalesRateType() != null && !request.getSalesRateType().isBlank()
+                        ? request.getSalesRateType().trim()
+                        : "Item wise")
+                : null;
+        String cleanStoreIds = cleanCommaIds(request.getItemStoreId());
+        String cleanWarehouseIds = cleanStoreIds != null ? cleanCommaIds(request.getItemWarehouseId()) : null;
+
         ItemMaster entity = ItemMaster.builder()
                 .bgId(request.getBgId())
                 .buId(request.getBuId())
                 .itemName(itemName)
                 .itemCode(itemCode)
                 .uomId(request.getUomId())
-                .isAssetItem(request.getIsAssetItem() != null ? request.getIsAssetItem() : 0)
-                .isSalesItem(request.getIsSalesItem() != null ? request.getIsSalesItem() : 0)
-                .isImportItem(request.getIsImportItem() != null ? request.getIsImportItem() : 0)
+                .isAssetItem(isAsset)
+                .isSalesItem(isSales)
+                .salesRateType(salesRateType)
+                .isImportItem(isImport)
                 .isSetItem(request.getIsSetItem() != null ? request.getIsSetItem() : 0)
-                .depriciationMethodId(request.getDepriciationMethodId())
-                .usefulLife(request.getUsefulLife())
-                .depreciationRate(request.getDepreciationRate())
-                .depreciationFrequency(request.getDepreciationFrequency())
-                .assetNature(request.getAssetNature())
-                .hsCode(request.getHsCode())
-                .vatRatePer(request.getVatRatePer())
-                .customDutyRatePer(request.getCustomDutyRatePer())
-                .supplementaryDutyPer(request.getSupplementaryDutyPer())
-                .regulatoryDutyPer(request.getRegulatoryDutyPer())
-                .advanceTaxPer(request.getAdvanceTaxPer())
-                .advanceIncomeTaxPer(request.getAdvanceIncomeTaxPer())
+                .depriciationMethodId(isAsset == 1 ? request.getDepriciationMethodId() : null)
+                .usefulLife(isAsset == 1 ? request.getUsefulLife() : null)
+                .depreciationRate(isAsset == 1 ? request.getDepreciationRate() : null)
+                .depreciationFrequency(isAsset == 1 ? request.getDepreciationFrequency() : null)
+                .assetNature(isAsset == 1 ? request.getAssetNature() : null)
+                .assetOwnerId(isAsset == 1 ? request.getAssetOwnerId() : null)
+                .hsCode(isImport == 1 ? request.getHsCode() : null)
+                .vatRatePer(isImport == 1 ? request.getVatRatePer() : null)
+                .customDutyRatePer(isImport == 1 ? request.getCustomDutyRatePer() : null)
+                .supplementaryDutyPer(isImport == 1 ? request.getSupplementaryDutyPer() : null)
+                .regulatoryDutyPer(isImport == 1 ? request.getRegulatoryDutyPer() : null)
+                .advanceTaxPer(isImport == 1 ? request.getAdvanceTaxPer() : null)
+                .advanceIncomeTaxPer(isImport == 1 ? request.getAdvanceIncomeTaxPer() : null)
                 .openingDate(request.getOpeningDate())
                 .openingQty(request.getOpeningQty())
                 .openingStockValue(request.getOpeningStockValue())
@@ -133,7 +152,8 @@ public class ItemMasterServiceImpl implements ItemMasterService {
                 .reorderLevel(request.getReorderLevel())
                 .isBarchTracking(request.getIsBarchTracking() != null ? request.getIsBarchTracking() : 0)
                 .itemCategoryId(request.getItemCategoryId())
-                .itemStoreId(request.getItemStoreId())
+                .itemStoreId(cleanStoreIds)
+                .itemWarehouseId(cleanWarehouseIds)
                 .build();
 
         entity.setStatus(request.getStatus() != null ? request.getStatus() : 1);
@@ -168,27 +188,40 @@ public class ItemMasterServiceImpl implements ItemMasterService {
 
         StatusUtil.validate(request.getStatus());
 
+        int isAsset = request.getIsAssetItem() != null ? request.getIsAssetItem() : 0;
+        int isSales = request.getIsSalesItem() != null ? request.getIsSalesItem() : 0;
+        int isImport = request.getIsImportItem() != null ? request.getIsImportItem() : 0;
+        String salesRateType = isSales == 1
+                ? (request.getSalesRateType() != null && !request.getSalesRateType().isBlank()
+                        ? request.getSalesRateType().trim()
+                        : "Item wise")
+                : null;
+        String cleanStoreIds = cleanCommaIds(request.getItemStoreId());
+        String cleanWarehouseIds = cleanStoreIds != null ? cleanCommaIds(request.getItemWarehouseId()) : null;
+
         existing.setBgId(request.getBgId());
         existing.setBuId(request.getBuId());
         existing.setItemName(itemName);
         existing.setItemCode(itemCode);
         existing.setUomId(request.getUomId());
-        existing.setIsAssetItem(request.getIsAssetItem() != null ? request.getIsAssetItem() : 0);
-        existing.setIsSalesItem(request.getIsSalesItem() != null ? request.getIsSalesItem() : 0);
-        existing.setIsImportItem(request.getIsImportItem() != null ? request.getIsImportItem() : 0);
+        existing.setIsAssetItem(isAsset);
+        existing.setIsSalesItem(isSales);
+        existing.setSalesRateType(salesRateType);
+        existing.setIsImportItem(isImport);
         existing.setIsSetItem(request.getIsSetItem() != null ? request.getIsSetItem() : 0);
-        existing.setDepriciationMethodId(request.getDepriciationMethodId());
-        existing.setUsefulLife(request.getUsefulLife());
-        existing.setDepreciationRate(request.getDepreciationRate());
-        existing.setDepreciationFrequency(request.getDepreciationFrequency());
-        existing.setAssetNature(request.getAssetNature());
-        existing.setHsCode(request.getHsCode());
-        existing.setVatRatePer(request.getVatRatePer());
-        existing.setCustomDutyRatePer(request.getCustomDutyRatePer());
-        existing.setSupplementaryDutyPer(request.getSupplementaryDutyPer());
-        existing.setRegulatoryDutyPer(request.getRegulatoryDutyPer());
-        existing.setAdvanceTaxPer(request.getAdvanceTaxPer());
-        existing.setAdvanceIncomeTaxPer(request.getAdvanceIncomeTaxPer());
+        existing.setDepriciationMethodId(isAsset == 1 ? request.getDepriciationMethodId() : null);
+        existing.setUsefulLife(isAsset == 1 ? request.getUsefulLife() : null);
+        existing.setDepreciationRate(isAsset == 1 ? request.getDepreciationRate() : null);
+        existing.setDepreciationFrequency(isAsset == 1 ? request.getDepreciationFrequency() : null);
+        existing.setAssetNature(isAsset == 1 ? request.getAssetNature() : null);
+        existing.setAssetOwnerId(isAsset == 1 ? request.getAssetOwnerId() : null);
+        existing.setHsCode(isImport == 1 ? request.getHsCode() : null);
+        existing.setVatRatePer(isImport == 1 ? request.getVatRatePer() : null);
+        existing.setCustomDutyRatePer(isImport == 1 ? request.getCustomDutyRatePer() : null);
+        existing.setSupplementaryDutyPer(isImport == 1 ? request.getSupplementaryDutyPer() : null);
+        existing.setRegulatoryDutyPer(isImport == 1 ? request.getRegulatoryDutyPer() : null);
+        existing.setAdvanceTaxPer(isImport == 1 ? request.getAdvanceTaxPer() : null);
+        existing.setAdvanceIncomeTaxPer(isImport == 1 ? request.getAdvanceIncomeTaxPer() : null);
         existing.setOpeningDate(request.getOpeningDate());
         existing.setOpeningQty(request.getOpeningQty());
         existing.setOpeningStockValue(request.getOpeningStockValue());
@@ -197,7 +230,8 @@ public class ItemMasterServiceImpl implements ItemMasterService {
         existing.setReorderLevel(request.getReorderLevel());
         existing.setIsBarchTracking(request.getIsBarchTracking() != null ? request.getIsBarchTracking() : 0);
         existing.setItemCategoryId(request.getItemCategoryId());
-        existing.setItemStoreId(request.getItemStoreId());
+        existing.setItemStoreId(cleanStoreIds);
+        existing.setItemWarehouseId(cleanWarehouseIds);
 
         if (request.getStatus() != null) {
             existing.setStatus(request.getStatus());
@@ -332,13 +366,16 @@ public class ItemMasterServiceImpl implements ItemMasterService {
                 ? assetLookupValueRepository.findById(entity.getDepriciationMethodId()).map(AssetLookupValue::getValue).orElse(null)
                 : null;
 
+        String assetOwnerName = entity.getAssetOwnerId() != null
+                ? departmentRepository.findById(entity.getAssetOwnerId()).map(Department::getDepartmentName).orElse(null)
+                : null;
+
         String itemCategoryName = entity.getItemCategoryId() != null
                 ? invItemCategoryRepository.findById(entity.getItemCategoryId()).map(InvItemCategory::getCategoryName).orElse(null)
                 : null;
 
-        String itemStoreName = entity.getItemStoreId() != null
-                ? invItemStoreRepository.findById(entity.getItemStoreId()).map(InvItemStore::getStoreName).orElse(null)
-                : null;
+        String itemStoreName = resolveStoreNames(entity.getItemStoreId());
+        String itemWarehouseName = resolveWarehouseNames(entity.getItemWarehouseId());
 
         String uomName = entity.getUomId() != null
                 ? assetUomRepository.findById(entity.getUomId()).map(AssetUom::getUnitName).orElse(null)
@@ -422,6 +459,7 @@ public class ItemMasterServiceImpl implements ItemMasterService {
                 .uomName(uomName)
                 .isAssetItem(entity.getIsAssetItem())
                 .isSalesItem(entity.getIsSalesItem())
+                .salesRateType(entity.getSalesRateType())
                 .isImportItem(entity.getIsImportItem())
                 .isSetItem(entity.getIsSetItem())
                 .depriciationMethodId(entity.getDepriciationMethodId())
@@ -430,6 +468,8 @@ public class ItemMasterServiceImpl implements ItemMasterService {
                 .depreciationRate(entity.getDepreciationRate())
                 .depreciationFrequency(entity.getDepreciationFrequency())
                 .assetNature(entity.getAssetNature())
+                .assetOwnerId(entity.getAssetOwnerId())
+                .assetOwnerName(assetOwnerName)
                 .hsCode(entity.getHsCode())
                 .vatRatePer(entity.getVatRatePer())
                 .customDutyRatePer(entity.getCustomDutyRatePer())
@@ -448,6 +488,8 @@ public class ItemMasterServiceImpl implements ItemMasterService {
                 .itemCategoryName(itemCategoryName)
                 .itemStoreId(entity.getItemStoreId())
                 .itemStoreName(itemStoreName)
+                .itemWarehouseId(entity.getItemWarehouseId())
+                .itemWarehouseName(itemWarehouseName)
                 .status(entity.getStatus())
                 .itemSpecifications(specDtos)
                 .itemSets(setDtos)
@@ -464,5 +506,51 @@ public class ItemMasterServiceImpl implements ItemMasterService {
                 .updatedDatetime(entity.getUpdatedDatetime())
                 .updatedApp(entity.getUpdatedApp())
                 .build();
+    }
+
+    private String cleanCommaIds(String raw) {
+        if (raw == null || raw.isBlank()) return null;
+        List<String> ids = java.util.Arrays.stream(raw.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .distinct()
+                .toList();
+        return ids.isEmpty() ? null : String.join(",", ids);
+    }
+
+    private String resolveStoreNames(String storeIds) {
+        if (storeIds == null || storeIds.isBlank()) return null;
+        List<String> names = java.util.Arrays.stream(storeIds.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .map(idStr -> {
+                    try {
+                        Long sid = Long.parseLong(idStr);
+                        return invItemStoreRepository.findById(sid).map(InvItemStore::getStoreName).orElse(null);
+                    } catch (NumberFormatException ex) {
+                        return null;
+                    }
+                })
+                .filter(java.util.Objects::nonNull)
+                .toList();
+        return names.isEmpty() ? null : String.join(", ", names);
+    }
+
+    private String resolveWarehouseNames(String warehouseIds) {
+        if (warehouseIds == null || warehouseIds.isBlank()) return null;
+        List<String> names = java.util.Arrays.stream(warehouseIds.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .map(idStr -> {
+                    try {
+                        Long wid = Long.parseLong(idStr);
+                        return invItemWarehouseRepository.findById(wid).map(InvItemWarehouse::getWarehouseName).orElse(null);
+                    } catch (NumberFormatException ex) {
+                        return null;
+                    }
+                })
+                .filter(java.util.Objects::nonNull)
+                .toList();
+        return names.isEmpty() ? null : String.join(", ", names);
     }
 }

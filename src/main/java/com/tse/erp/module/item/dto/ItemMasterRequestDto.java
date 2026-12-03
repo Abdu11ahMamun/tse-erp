@@ -19,6 +19,7 @@ public class ItemMasterRequestDto {
     private Long uomId;
     private Integer isAssetItem;
     private Integer isSalesItem;
+    private String salesRateType;
     private Integer isImportItem;
     private Integer isSetItem;
 
@@ -27,6 +28,7 @@ public class ItemMasterRequestDto {
     private BigDecimal depreciationRate;
     private String depreciationFrequency;
     private String assetNature;
+    private Long assetOwnerId;
 
     private String hsCode;
     private BigDecimal vatRatePer;
@@ -45,7 +47,8 @@ public class ItemMasterRequestDto {
     private Integer isBarchTracking;
 
     private Long itemCategoryId;
-    private Long itemStoreId;
+    private String itemStoreId;
+    private String itemWarehouseId;
 
     private Integer status;
 

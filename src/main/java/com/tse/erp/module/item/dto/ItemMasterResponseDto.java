@@ -25,6 +25,7 @@ public class ItemMasterResponseDto {
     private String uomName;
     private Integer isAssetItem;
     private Integer isSalesItem;
+    private String salesRateType;
     private Integer isImportItem;
     private Integer isSetItem;
 
@@ -34,6 +35,8 @@ public class ItemMasterResponseDto {
     private BigDecimal depreciationRate;
     private String depreciationFrequency;
     private String assetNature;
+    private Long assetOwnerId;
+    private String assetOwnerName;
 
     private String hsCode;
     private BigDecimal vatRatePer;
@@ -53,8 +56,10 @@ public class ItemMasterResponseDto {
 
     private Long itemCategoryId;
     private String itemCategoryName;
-    private Long itemStoreId;
+    private String itemStoreId;
     private String itemStoreName;
+    private String itemWarehouseId;
+    private String itemWarehouseName;
 
     private Integer status;
 

@@ -19,6 +19,7 @@ import com.tse.erp.module.asset.service.AssetMovementService;
 import com.tse.erp.module.hr.entity.Department;
 import com.tse.erp.module.hr.repository.DepartmentRepository;
 import com.tse.erp.module.hr.repository.EmployeeRepository;
+import com.tse.erp.module.inventory.repository.InvItemStoreRepository;
 import com.tse.erp.module.item.repository.ItemMasterRepository;
 import com.tse.erp.security.CurrentUser;
 import lombok.RequiredArgsConstructor;
@@ -41,6 +42,7 @@ public class AssetMovementServiceImpl implements AssetMovementService {
     private final EmployeeRepository employeeRepository;
     private final DepartmentRepository departmentRepository;
     private final AssetLocationRepository assetLocationRepository;
+    private final InvItemStoreRepository invItemStoreRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -171,12 +173,24 @@ public class AssetMovementServiceImpl implements AssetMovementService {
         target.setMAllocationDate(d.getMAllocationDate());
 
         target.setRemarks(d.getRemarks() != null ? d.getRemarks().trim() : null);
+
+        String approvalStatus = ValidationUtil.optionalText(d.getAssetApprovalStatus(), "Asset approval status", 50);
+        if (approvalStatus == null) {
+            approvalStatus = target.getAssetApprovalStatus() != null && !target.getAssetApprovalStatus().isBlank()
+                    ? target.getAssetApprovalStatus()
+                    : "Draft";
+        }
+        target.setAssetApprovalStatus(approvalStatus);
     }
 
     private void validateAllocationRef(String allocType, Long refId, String prefix) {
         if (refId == null) return;
         String type = allocType != null ? allocType.trim().toLowerCase() : "";
-        if (type.contains("location")) {
+        if (type.contains("store")) {
+            if (invItemStoreRepository != null && !invItemStoreRepository.existsById(refId)) {
+                throw new ResourceNotFoundException(prefix + " Allocation Store not found with id: " + refId);
+            }
+        } else if (type.contains("location")) {
             if (assetLocationRepository != null && !assetLocationRepository.existsById(refId)) {
                 throw new ResourceNotFoundException(prefix + " Allocation Location not found with id: " + refId);
             }
@@ -194,7 +208,15 @@ public class AssetMovementServiceImpl implements AssetMovementService {
     private String resolveRefName(String allocType, Long refId) {
         if (refId == null) return "";
         String type = allocType != null ? allocType.trim().toLowerCase() : "";
-        if (type.contains("location")) {
+        if (type.contains("store")) {
+            return invItemStoreRepository != null
+                    ? invItemStoreRepository.findById(refId)
+                            .map(store -> (store.getStoreCode() != null && !store.getStoreCode().trim().isEmpty())
+                                    ? store.getStoreCode().trim() + " - " + store.getStoreName()
+                                    : store.getStoreName())
+                            .orElse("Store #" + refId)
+                    : "Store #" + refId;
+        } else if (type.contains("location")) {
             return assetLocationRepository != null
                     ? assetLocationRepository.findById(refId)
                             .map(loc -> (loc.getLocationCode() != null && !loc.getLocationCode().trim().isEmpty())
@@ -259,6 +281,7 @@ public class AssetMovementServiceImpl implements AssetMovementService {
                 .mAssetStatus(e.getMAssetStatus())
                 .mAllocationDate(e.getMAllocationDate())
                 .remarks(e.getRemarks())
+                .assetApprovalStatus(e.getAssetApprovalStatus())
                 .status(e.getStatus())
                 .createdUserId(e.getCreatedUserId())
                 .createdEmpId(e.getCreatedEmpId())

@@ -54,6 +54,7 @@ public class AssetMovementDto {
     private LocalDate mAllocationDate;
 
     private String remarks;
+    private String assetApprovalStatus;
 
     // Audit & Status
     private Integer status;

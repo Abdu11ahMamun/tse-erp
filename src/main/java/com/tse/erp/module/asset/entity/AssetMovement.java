@@ -74,4 +74,7 @@ public class AssetMovement extends BaseEntity {
 
     @Column(name = "remarks", columnDefinition = "TEXT")
     private String remarks;
+
+    @Column(name = "asset_approval_status", length = 50)
+    private String assetApprovalStatus;
 }
