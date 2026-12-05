@@ -27,6 +27,7 @@ import com.tse.erp.module.item.dto.ItemMasterSalesRateDto;
 import com.tse.erp.module.item.dto.ItemMasterSetDto;
 import com.tse.erp.module.item.dto.ItemSpecicationMapDto;
 import com.tse.erp.module.item.entity.ItemAttribute;
+import com.tse.erp.module.item.entity.ItemBrand;
 import com.tse.erp.module.item.entity.ItemCategory;
 import com.tse.erp.module.item.entity.ItemMaster;
 import com.tse.erp.module.item.entity.ItemMasterAttributeRate;
@@ -37,6 +38,7 @@ import com.tse.erp.module.item.entity.ItemSpecification;
 import com.tse.erp.module.item.entity.ItemStore;
 import com.tse.erp.module.item.entity.ItemWarehouse;
 import com.tse.erp.module.item.repository.ItemAttributeRepository;
+import com.tse.erp.module.item.repository.ItemBrandRepository;
 import com.tse.erp.module.item.repository.ItemCategoryRepository;
 import com.tse.erp.module.item.repository.ItemStoreRepository;
 import com.tse.erp.module.item.repository.ItemWarehouseRepository;
@@ -69,6 +71,7 @@ public class ItemMasterServiceImpl implements ItemMasterService {
     private final AssetLookupValueRepository assetLookupValueRepository;
     private final ItemUomRepository itemUomRepository;
     private final ItemCategoryRepository itemCategoryRepository;
+    private final ItemBrandRepository itemBrandRepository;
     private final ItemStoreRepository itemStoreRepository;
     private final ItemWarehouseRepository itemWarehouseRepository;
     private final ItemSpecicationMapRepository itemSpecicationMapRepository;
@@ -108,6 +111,12 @@ public class ItemMasterServiceImpl implements ItemMasterService {
         if (request.getItemName() == null || request.getItemName().trim().isEmpty()) {
             throw new BadRequestException("Item Name is required");
         }
+        if (request.getUomId() == null) {
+            throw new BadRequestException("Item Unit is required");
+        }
+        if (request.getAssetOwnerId() == null) {
+            throw new BadRequestException("Asset Owner is required");
+        }
         String itemName = request.getItemName().trim();
         if (itemName.length() > 255) {
             throw new BadRequestException("Item Name cannot exceed 255 characters");
@@ -128,6 +137,20 @@ public class ItemMasterServiceImpl implements ItemMasterService {
                         ? request.getSalesRateType().trim()
                         : "Item wise")
                 : null;
+        int salesWarranty = isSales == 1 && request.getSalesWarranty() != null && request.getSalesWarranty() == 1 ? 1 : 0;
+        int salesGuarantee = isSales == 1 && request.getSalesGuarantee() != null && request.getSalesGuarantee() == 1 ? 1 : 0;
+        String warrantyDays = salesWarranty == 1 && request.getWarrantyDays() != null && !request.getWarrantyDays().isBlank()
+                ? request.getWarrantyDays().trim()
+                : null;
+        String warrantyCriteria = salesWarranty == 1 && request.getWarrantyCriteria() != null && !request.getWarrantyCriteria().isBlank()
+                ? request.getWarrantyCriteria().trim()
+                : null;
+        String guaranteeDays = salesGuarantee == 1 && request.getGuaranteeDays() != null && !request.getGuaranteeDays().isBlank()
+                ? request.getGuaranteeDays().trim()
+                : null;
+        String guaranteeCriteria = salesGuarantee == 1 && request.getGuaranteeCriteria() != null && !request.getGuaranteeCriteria().isBlank()
+                ? request.getGuaranteeCriteria().trim()
+                : null;
         String cleanStoreIds = cleanCommaIds(request.getItemStoreId());
         String cleanWarehouseIds = cleanStoreIds != null ? cleanCommaIds(request.getItemWarehouseId()) : null;
 
@@ -140,6 +163,12 @@ public class ItemMasterServiceImpl implements ItemMasterService {
                 .isAssetItem(isAsset)
                 .isSalesItem(isSales)
                 .salesRateType(salesRateType)
+                .salesWarranty(salesWarranty)
+                .salesGuarantee(salesGuarantee)
+                .warrantyDays(warrantyDays)
+                .warrantyCriteria(warrantyCriteria)
+                .guaranteeDays(guaranteeDays)
+                .guaranteeCriteria(guaranteeCriteria)
                 .isImportItem(isImport)
                 .isSetItem(request.getIsSetItem() != null ? request.getIsSetItem() : 0)
                 .depriciationMethodId(isAsset == 1 ? request.getDepriciationMethodId() : null)
@@ -147,7 +176,7 @@ public class ItemMasterServiceImpl implements ItemMasterService {
                 .depreciationRate(isAsset == 1 ? request.getDepreciationRate() : null)
                 .depreciationFrequency(isAsset == 1 ? request.getDepreciationFrequency() : null)
                 .assetNature(isAsset == 1 ? request.getAssetNature() : null)
-                .assetOwnerId(isAsset == 1 ? request.getAssetOwnerId() : null)
+                .assetOwnerId(request.getAssetOwnerId())
                 .hsCode(isImport == 1 ? request.getHsCode() : null)
                 .vatRatePer(isImport == 1 ? request.getVatRatePer() : null)
                 .customDutyRatePer(isImport == 1 ? request.getCustomDutyRatePer() : null)
@@ -163,6 +192,7 @@ public class ItemMasterServiceImpl implements ItemMasterService {
                 .reorderLevel(request.getReorderLevel())
                 .isBarchTracking(request.getIsBarchTracking() != null ? request.getIsBarchTracking() : 0)
                 .itemCategoryId(request.getItemCategoryId())
+                .itemBrandId(request.getItemBrandId())
                 .itemStoreId(cleanStoreIds)
                 .itemWarehouseId(cleanWarehouseIds)
                 .build();
@@ -187,6 +217,12 @@ public class ItemMasterServiceImpl implements ItemMasterService {
         if (request.getItemName() == null || request.getItemName().trim().isEmpty()) {
             throw new BadRequestException("Item Name is required");
         }
+        if (request.getUomId() == null) {
+            throw new BadRequestException("Item Unit is required");
+        }
+        if (request.getAssetOwnerId() == null) {
+            throw new BadRequestException("Asset Owner is required");
+        }
         String itemName = request.getItemName().trim();
         if (itemName.length() > 255) {
             throw new BadRequestException("Item Name cannot exceed 255 characters");
@@ -209,6 +245,20 @@ public class ItemMasterServiceImpl implements ItemMasterService {
                         ? request.getSalesRateType().trim()
                         : "Item wise")
                 : null;
+        int salesWarranty = isSales == 1 && request.getSalesWarranty() != null && request.getSalesWarranty() == 1 ? 1 : 0;
+        int salesGuarantee = isSales == 1 && request.getSalesGuarantee() != null && request.getSalesGuarantee() == 1 ? 1 : 0;
+        String warrantyDays = salesWarranty == 1 && request.getWarrantyDays() != null && !request.getWarrantyDays().isBlank()
+                ? request.getWarrantyDays().trim()
+                : null;
+        String warrantyCriteria = salesWarranty == 1 && request.getWarrantyCriteria() != null && !request.getWarrantyCriteria().isBlank()
+                ? request.getWarrantyCriteria().trim()
+                : null;
+        String guaranteeDays = salesGuarantee == 1 && request.getGuaranteeDays() != null && !request.getGuaranteeDays().isBlank()
+                ? request.getGuaranteeDays().trim()
+                : null;
+        String guaranteeCriteria = salesGuarantee == 1 && request.getGuaranteeCriteria() != null && !request.getGuaranteeCriteria().isBlank()
+                ? request.getGuaranteeCriteria().trim()
+                : null;
         String cleanStoreIds = cleanCommaIds(request.getItemStoreId());
         String cleanWarehouseIds = cleanStoreIds != null ? cleanCommaIds(request.getItemWarehouseId()) : null;
 
@@ -220,6 +270,12 @@ public class ItemMasterServiceImpl implements ItemMasterService {
         existing.setIsAssetItem(isAsset);
         existing.setIsSalesItem(isSales);
         existing.setSalesRateType(salesRateType);
+        existing.setSalesWarranty(salesWarranty);
+        existing.setSalesGuarantee(salesGuarantee);
+        existing.setWarrantyDays(warrantyDays);
+        existing.setWarrantyCriteria(warrantyCriteria);
+        existing.setGuaranteeDays(guaranteeDays);
+        existing.setGuaranteeCriteria(guaranteeCriteria);
         existing.setIsImportItem(isImport);
         existing.setIsSetItem(request.getIsSetItem() != null ? request.getIsSetItem() : 0);
         existing.setDepriciationMethodId(isAsset == 1 ? request.getDepriciationMethodId() : null);
@@ -227,7 +283,7 @@ public class ItemMasterServiceImpl implements ItemMasterService {
         existing.setDepreciationRate(isAsset == 1 ? request.getDepreciationRate() : null);
         existing.setDepreciationFrequency(isAsset == 1 ? request.getDepreciationFrequency() : null);
         existing.setAssetNature(isAsset == 1 ? request.getAssetNature() : null);
-        existing.setAssetOwnerId(isAsset == 1 ? request.getAssetOwnerId() : null);
+        existing.setAssetOwnerId(request.getAssetOwnerId());
         existing.setHsCode(isImport == 1 ? request.getHsCode() : null);
         existing.setVatRatePer(isImport == 1 ? request.getVatRatePer() : null);
         existing.setCustomDutyRatePer(isImport == 1 ? request.getCustomDutyRatePer() : null);
@@ -243,6 +299,7 @@ public class ItemMasterServiceImpl implements ItemMasterService {
         existing.setReorderLevel(request.getReorderLevel());
         existing.setIsBarchTracking(request.getIsBarchTracking() != null ? request.getIsBarchTracking() : 0);
         existing.setItemCategoryId(request.getItemCategoryId());
+        existing.setItemBrandId(request.getItemBrandId());
         existing.setItemStoreId(cleanStoreIds);
         existing.setItemWarehouseId(cleanWarehouseIds);
 
@@ -285,6 +342,10 @@ public class ItemMasterServiceImpl implements ItemMasterService {
     }
 
     private void saveSpecifications(ItemMaster entity, List<ItemSpecicationMapDto> specDtos) {
+        if (Integer.valueOf(1).equals(entity.getIsSetItem())) {
+            itemSpecicationMapRepository.deleteByItemMasterId(entity.getId());
+            return;
+        }
         if (specDtos == null) {
             return;
         }
@@ -466,6 +527,10 @@ public class ItemMasterServiceImpl implements ItemMasterService {
                 ? itemCategoryRepository.findById(entity.getItemCategoryId()).map(ItemCategory::getCategoryName).orElse(null)
                 : null;
 
+        String itemBrandName = entity.getItemBrandId() != null
+                ? itemBrandRepository.findById(entity.getItemBrandId()).map(ItemBrand::getBrandName).orElse(null)
+                : null;
+
         String itemStoreName = resolveStoreNames(entity.getItemStoreId());
         String itemWarehouseName = resolveWarehouseNames(entity.getItemWarehouseId());
 
@@ -614,6 +679,12 @@ public class ItemMasterServiceImpl implements ItemMasterService {
                 .isAssetItem(entity.getIsAssetItem())
                 .isSalesItem(entity.getIsSalesItem())
                 .salesRateType(entity.getSalesRateType())
+                .salesWarranty(entity.getSalesWarranty())
+                .salesGuarantee(entity.getSalesGuarantee())
+                .warrantyDays(entity.getWarrantyDays())
+                .warrantyCriteria(entity.getWarrantyCriteria())
+                .guaranteeDays(entity.getGuaranteeDays())
+                .guaranteeCriteria(entity.getGuaranteeCriteria())
                 .isImportItem(entity.getIsImportItem())
                 .isSetItem(entity.getIsSetItem())
                 .depriciationMethodId(entity.getDepriciationMethodId())
@@ -640,6 +711,8 @@ public class ItemMasterServiceImpl implements ItemMasterService {
                 .isBarchTracking(entity.getIsBarchTracking())
                 .itemCategoryId(entity.getItemCategoryId())
                 .itemCategoryName(itemCategoryName)
+                .itemBrandId(entity.getItemBrandId())
+                .itemBrandName(itemBrandName)
                 .itemStoreId(entity.getItemStoreId())
                 .itemStoreName(itemStoreName)
                 .itemWarehouseId(entity.getItemWarehouseId())

@@ -25,9 +25,8 @@ public class ItemSpecificationController {
             @RequestParam(required = false) Long bgId,
             @RequestParam(required = false) Long buId,
             @RequestParam(required = false) String specName,
-            @RequestParam(required = false) String specCode,
             @RequestParam(required = false) Integer status) {
-        return ResponseEntity.ok(itemSpecificationService.getAllItemSpecifications(bgId, buId, specName, specCode, status));
+        return ResponseEntity.ok(itemSpecificationService.getAllItemSpecifications(bgId, buId, specName, status));
     }
 
     @GetMapping("/{id}")
@@ -36,11 +35,9 @@ public class ItemSpecificationController {
     }
 
     @GetMapping("/next-code")
-    public ResponseEntity<Map<String, Object>> getNextSpecificationCode(@RequestParam Long buId) {
-        String code = itemSpecificationService.generateNextSpecificationCode(buId);
+    public ResponseEntity<Map<String, Object>> getNextSortOrder(@RequestParam Long buId) {
         java.math.BigDecimal nextSortOrder = itemSpecificationService.getNextSortOrder(buId);
         Map<String, Object> response = new java.util.HashMap<>();
-        response.put("specCode", code);
         response.put("nextSortOrder", nextSortOrder);
         return ResponseEntity.ok(response);
     }
@@ -51,6 +48,14 @@ public class ItemSpecificationController {
         return ResponseEntity
                 .status(HttpStatus.CREATED)
                 .body(itemSpecificationService.createItemSpecification(request));
+    }
+
+    @PostMapping("/bulk")
+    public ResponseEntity<List<ItemSpecificationResponseDto>> createItemSpecificationsBulk(
+            @RequestBody List<ItemSpecificationRequestDto> requests) {
+        return ResponseEntity
+                .status(HttpStatus.CREATED)
+                .body(itemSpecificationService.createItemSpecificationsBulk(requests));
     }
 
     @PutMapping("/{id}")

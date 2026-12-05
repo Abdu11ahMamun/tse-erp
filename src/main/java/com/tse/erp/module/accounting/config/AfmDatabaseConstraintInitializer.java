@@ -273,42 +273,6 @@ public class AfmDatabaseConstraintInitializer implements ApplicationRunner {
                 "fk_item_attr_bu"
         );
         ensureForeignKeyConstraint(
-                "INV_ITEM",
-                "BG_ID",
-                "ADMIN_BG",
-                "ID",
-                "FK_INV_ITEM_BG"
-        );
-        ensureForeignKeyConstraint(
-                "INV_ITEM",
-                "BU_ID",
-                "ADMIN_BU",
-                "ID",
-                "FK_INV_ITEM_BU"
-        );
-        ensureForeignKeyConstraint(
-                "INV_ITEM",
-                "CATEGORY_ID",
-                "item_category",
-                "id",
-                "FK_INV_ITEM_CAT"
-        );
-        ensureForeignKeyConstraint(
-                "INV_ITEM",
-                "BRAND_ID",
-                "item_brand",
-                "id",
-                "FK_INV_ITEM_BRAND"
-        );
-        ensureForeignKeyConstraint(
-                "INV_ITEM",
-                "UOM_ID",
-                "item_uom",
-                "id",
-                "FK_INV_ITEM_UOM"
-        );
-        ensureItemStoreColumnIsVarchar();
-        ensureForeignKeyConstraint(
                 "item_warehs_empl_map",
                 "bg_id",
                 "ADMIN_BG",
@@ -403,28 +367,4 @@ public class AfmDatabaseConstraintInitializer implements ApplicationRunner {
         }
     }
 
-    private void ensureItemStoreColumnIsVarchar() {
-        try {
-            Integer existingCount = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS " +
-                    "WHERE TABLE_SCHEMA = DATABASE() " +
-                    "  AND TABLE_NAME = 'INV_ITEM' " +
-                    "  AND CONSTRAINT_NAME = 'FK_INV_ITEM_STORE'",
-                    Integer.class
-            );
-            if (existingCount != null && existingCount > 0) {
-                jdbcTemplate.execute("ALTER TABLE INV_ITEM DROP FOREIGN KEY FK_INV_ITEM_STORE");
-                log.info("Dropped FK constraint FK_INV_ITEM_STORE on INV_ITEM.STORE_ID");
-            }
-        } catch (Exception ex) {
-            log.warn("Could not check/drop FK constraint FK_INV_ITEM_STORE: {}", ex.getMessage());
-        }
-
-        try {
-            jdbcTemplate.execute("ALTER TABLE INV_ITEM MODIFY COLUMN STORE_ID VARCHAR(500) NULL");
-            log.info("Ensured INV_ITEM.STORE_ID is VARCHAR(500)");
-        } catch (Exception ex) {
-            log.warn("Could not alter INV_ITEM.STORE_ID to VARCHAR(500): {}", ex.getMessage());
-        }
-    }
 }

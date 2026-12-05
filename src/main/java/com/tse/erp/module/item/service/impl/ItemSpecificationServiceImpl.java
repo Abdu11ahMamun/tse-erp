@@ -23,8 +23,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -38,8 +43,8 @@ public class ItemSpecificationServiceImpl implements ItemSpecificationService {
 
     @Override
     public List<ItemSpecificationResponseDto> getAllItemSpecifications(
-            Long bgId, Long buId, String specName, String specCode, Integer status) {
-        return itemSpecificationRepository.searchItemSpecifications(bgId, buId, specName, specCode, status)
+            Long bgId, Long buId, String specName, Integer status) {
+        return itemSpecificationRepository.searchItemSpecifications(bgId, buId, specName, status)
                 .stream()
                 .map(this::toResponse)
                 .toList();
@@ -48,22 +53,6 @@ public class ItemSpecificationServiceImpl implements ItemSpecificationService {
     @Override
     public ItemSpecificationResponseDto getItemSpecificationById(Long id) {
         return toResponse(findSpecification(id));
-    }
-
-    @Override
-    public String generateNextSpecificationCode(Long buId) {
-        if (buId == null) {
-            throw new BadRequestException("Business Unit ID is required to generate next Specification Code");
-        }
-        long count = itemSpecificationRepository.countByBuId(buId);
-        long next = count + 1;
-        String code = String.format("SPEC-%05d", next);
-        while (itemSpecificationRepository.existsByBuIdAndSpecCodeIgnoreCase(buId, code)
-                || itemSpecificationRepository.existsByBuIdAndSpacCodeIgnoreCase(buId, code)) {
-            next++;
-            code = String.format("SPEC-%05d", next);
-        }
-        return code;
     }
 
     @Override
@@ -95,26 +84,6 @@ public class ItemSpecificationServiceImpl implements ItemSpecificationService {
             throw new DuplicateResourceException("Specification Name '" + specName + "' already exists for this Business Unit");
         }
 
-        String inputCode = request.getSpecCode() != null && !request.getSpecCode().trim().isEmpty()
-                ? request.getSpecCode().trim()
-                : (request.getSpacCode() != null && !request.getSpacCode().trim().isEmpty()
-                        ? request.getSpacCode().trim()
-                        : null);
-
-        String specCode;
-        if (inputCode == null) {
-            specCode = generateNextSpecificationCode(request.getBuId());
-        } else {
-            specCode = inputCode;
-            if (specCode.length() > 50) {
-                throw new BadRequestException("Specification Code cannot exceed 50 characters");
-            }
-            if (itemSpecificationRepository.existsByBuIdAndSpecCodeIgnoreCase(request.getBuId(), specCode)
-                    || itemSpecificationRepository.existsByBuIdAndSpacCodeIgnoreCase(request.getBuId(), specCode)) {
-                throw new DuplicateResourceException("Specification Code '" + specCode + "' already exists for this Business Unit");
-            }
-        }
-
         BigDecimal sortOrder = request.getSortOrder();
         if (sortOrder == null) {
             sortOrder = getNextSortOrder(request.getBuId());
@@ -126,8 +95,6 @@ public class ItemSpecificationServiceImpl implements ItemSpecificationService {
                 .bgId(request.getBgId())
                 .buId(request.getBuId())
                 .specName(specName)
-                .specCode(specCode)
-                .spacCode(specCode)
                 .sortOrder(sortOrder)
                 .build();
 
@@ -135,6 +102,74 @@ public class ItemSpecificationServiceImpl implements ItemSpecificationService {
         entity.setCreatedApp(AppConstants.APP_NAME);
 
         return toResponse(itemSpecificationRepository.save(entity));
+    }
+
+    @Override
+    @Transactional
+    public List<ItemSpecificationResponseDto> createItemSpecificationsBulk(List<ItemSpecificationRequestDto> requests) {
+        if (requests == null || requests.isEmpty()) {
+            throw new BadRequestException("At least one Item Specification entry is required");
+        }
+
+        List<ItemSpecificationResponseDto> created = new ArrayList<>();
+        Map<Long, Set<String>> seenNamesByBu = new HashMap<>();
+        Map<Long, BigDecimal> nextSortOrderByBu = new HashMap<>();
+
+        for (int i = 0; i < requests.size(); i++) {
+            ItemSpecificationRequestDto request = requests.get(i);
+            int rowNum = i + 1;
+            if (request == null) {
+                throw new BadRequestException("Row #" + rowNum + ": Item Specification data is required");
+            }
+            validateParents(request.getBgId(), request.getBuId());
+
+            if (request.getSpecName() == null || request.getSpecName().trim().isEmpty()) {
+                throw new BadRequestException("Row #" + rowNum + ": Specification Name is required");
+            }
+            String specName = request.getSpecName().trim();
+            if (specName.length() > 150) {
+                throw new BadRequestException("Row #" + rowNum + ": Specification Name cannot exceed 150 characters");
+            }
+
+            Long buId = request.getBuId();
+            Set<String> seenInBu = seenNamesByBu.computeIfAbsent(buId, k -> new HashSet<>());
+            String normalizedName = specName.toLowerCase();
+            if (!seenInBu.add(normalizedName)) {
+                throw new DuplicateResourceException("Row #" + rowNum + ": Duplicate Specification Name '" + specName + "' in bulk entry");
+            }
+
+            if (itemSpecificationRepository.existsByBuIdAndSpecNameIgnoreCase(buId, specName)) {
+                throw new DuplicateResourceException("Row #" + rowNum + ": Specification Name '" + specName + "' already exists for this Business Unit");
+            }
+
+            BigDecimal sortOrder = request.getSortOrder();
+            if (sortOrder == null) {
+                BigDecimal nextOrder = nextSortOrderByBu.computeIfAbsent(buId, this::getNextSortOrder);
+                sortOrder = nextOrder;
+                nextSortOrderByBu.put(buId, nextOrder.add(BigDecimal.ONE));
+            } else {
+                BigDecimal currentNext = nextSortOrderByBu.get(buId);
+                if (currentNext == null || sortOrder.compareTo(currentNext) >= 0) {
+                    nextSortOrderByBu.put(buId, sortOrder.add(BigDecimal.ONE));
+                }
+            }
+
+            StatusUtil.validate(request.getStatus());
+
+            ItemSpecification entity = ItemSpecification.builder()
+                    .bgId(request.getBgId())
+                    .buId(buId)
+                    .specName(specName)
+                    .sortOrder(sortOrder)
+                    .build();
+            entity.setStatus(request.getStatus() != null ? request.getStatus() : 1);
+            entity.setCreatedApp(AppConstants.APP_NAME);
+
+            ItemSpecification saved = itemSpecificationRepository.saveAndFlush(entity);
+            created.add(toResponse(saved));
+        }
+
+        return created;
     }
 
     @Override
@@ -158,32 +193,6 @@ public class ItemSpecificationServiceImpl implements ItemSpecificationService {
             throw new DuplicateResourceException("Specification Name '" + specName + "' already exists for this Business Unit");
         }
 
-        String inputCode = request.getSpecCode() != null && !request.getSpecCode().trim().isEmpty()
-                ? request.getSpecCode().trim()
-                : (request.getSpacCode() != null && !request.getSpacCode().trim().isEmpty()
-                        ? request.getSpacCode().trim()
-                        : null);
-
-        String specCode;
-        if (inputCode == null) {
-            specCode = existing.getSpecCode() != null ? existing.getSpecCode() : generateNextSpecificationCode(request.getBuId());
-        } else {
-            specCode = inputCode;
-            if (specCode.length() > 50) {
-                throw new BadRequestException("Specification Code cannot exceed 50 characters");
-            }
-            Optional<ItemSpecification> byCode = itemSpecificationRepository
-                    .findByBuIdAndSpecCodeIgnoreCase(request.getBuId(), specCode);
-            if (byCode.isPresent() && !byCode.get().getId().equals(id)) {
-                throw new DuplicateResourceException("Specification Code '" + specCode + "' already exists for this Business Unit");
-            }
-            Optional<ItemSpecification> bySpacCode = itemSpecificationRepository
-                    .findByBuIdAndSpacCodeIgnoreCase(request.getBuId(), specCode);
-            if (bySpacCode.isPresent() && !bySpacCode.get().getId().equals(id)) {
-                throw new DuplicateResourceException("Specification Code '" + specCode + "' already exists for this Business Unit");
-            }
-        }
-
         if (request.getSortOrder() != null) {
             existing.setSortOrder(request.getSortOrder());
         }
@@ -193,8 +202,6 @@ public class ItemSpecificationServiceImpl implements ItemSpecificationService {
         existing.setBgId(request.getBgId());
         existing.setBuId(request.getBuId());
         existing.setSpecName(specName);
-        existing.setSpecCode(specCode);
-        existing.setSpacCode(specCode);
         if (request.getStatus() != null) {
             existing.setStatus(request.getStatus());
         }
@@ -259,8 +266,6 @@ public class ItemSpecificationServiceImpl implements ItemSpecificationService {
                 .map(e -> (e.getEmployeeCode() != null && !e.getEmployeeCode().isBlank() ? e.getEmployeeCode() + ": " : "") + e.getEmployeeName()).orElse(null)
                 : null;
 
-        String code = entity.getSpecCode() != null ? entity.getSpecCode() : entity.getSpacCode();
-
         return ItemSpecificationResponseDto.builder()
                 .id(entity.getId())
                 .bgId(entity.getBgId())
@@ -268,8 +273,6 @@ public class ItemSpecificationServiceImpl implements ItemSpecificationService {
                 .buId(entity.getBuId())
                 .businessUnitName(businessUnitName)
                 .specName(entity.getSpecName())
-                .specCode(code)
-                .spacCode(code)
                 .sortOrder(entity.getSortOrder())
                 .status(entity.getStatus())
                 .createdUserId(entity.getCreatedUserId())

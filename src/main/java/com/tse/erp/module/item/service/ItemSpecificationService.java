@@ -8,15 +8,15 @@ import java.util.List;
 public interface ItemSpecificationService {
 
     List<ItemSpecificationResponseDto> getAllItemSpecifications(
-            Long bgId, Long buId, String specName, String specCode, Integer status);
+            Long bgId, Long buId, String specName, Integer status);
 
     ItemSpecificationResponseDto getItemSpecificationById(Long id);
-
-    String generateNextSpecificationCode(Long buId);
 
     java.math.BigDecimal getNextSortOrder(Long buId);
 
     ItemSpecificationResponseDto createItemSpecification(ItemSpecificationRequestDto request);
+
+    List<ItemSpecificationResponseDto> createItemSpecificationsBulk(List<ItemSpecificationRequestDto> requests);
 
     ItemSpecificationResponseDto updateItemSpecification(Long id, ItemSpecificationRequestDto request);
 

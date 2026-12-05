@@ -46,6 +46,24 @@ public class ItemMaster extends BaseEntity {
     @Column(name = "sales_rate_type", length = 30)
     private String salesRateType;
 
+    @Column(name = "sales_warranty", columnDefinition = "TINYINT DEFAULT 0")
+    private Integer salesWarranty;
+
+    @Column(name = "sales_guarantee", columnDefinition = "TINYINT DEFAULT 0")
+    private Integer salesGuarantee;
+
+    @Column(name = "warranty_days", length = 100)
+    private String warrantyDays;
+
+    @Column(name = "warranty_criteria", columnDefinition = "TEXT")
+    private String warrantyCriteria;
+
+    @Column(name = "guarantee_days", length = 100)
+    private String guaranteeDays;
+
+    @Column(name = "guarantee_criteria", columnDefinition = "TEXT")
+    private String guaranteeCriteria;
+
     @Column(name = "is_import_item", columnDefinition = "TINYINT DEFAULT 0")
     private Integer isImportItem;
 
@@ -117,6 +135,10 @@ public class ItemMaster extends BaseEntity {
     // fk; table: item_category
     @Column(name = "item_category_id")
     private Long itemCategoryId;
+
+    // fk; table: item_brand
+    @Column(name = "item_brand_id")
+    private Long itemBrandId;
 
     // fk; table: item_store (comma-separated store IDs for multiselect)
     @Column(name = "item_store_id", length = 500)

@@ -49,6 +49,14 @@ public class ItemCategoryController {
                 .body(itemCategoryService.createItemCategory(request));
     }
 
+    @PostMapping("/bulk")
+    public ResponseEntity<List<ItemCategoryResponseDto>> createItemCategoriesBulk(
+            @RequestBody List<ItemCategoryRequestDto> requests) {
+        return ResponseEntity
+                .status(HttpStatus.CREATED)
+                .body(itemCategoryService.createItemCategoriesBulk(requests));
+    }
+
     @PutMapping("/{id}")
     public ResponseEntity<ItemCategoryResponseDto> updateItemCategory(
             @PathVariable Long id,

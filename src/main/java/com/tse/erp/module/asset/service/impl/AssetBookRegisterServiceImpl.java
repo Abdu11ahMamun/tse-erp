@@ -395,14 +395,15 @@ public class AssetBookRegisterServiceImpl implements AssetBookRegisterService {
             throw new ResourceNotFoundException("Business Group not found with id: " + bgId);
         }
 
-        // asset_no uniqueness check per BU
+        // asset_no mandatory & uniqueness check per BU
         String assetNo = ValidationUtil.optionalText(d.getAssetNo(), "Asset no", 50);
-        if (assetNo != null) {
-            boolean duplicate = repository.findByBuIdAndAssetNoIgnoreCase(d.getBuId(), assetNo).stream()
-                    .anyMatch(x -> selfId == null || !x.getId().equals(selfId));
-            if (duplicate) {
-                throw new DuplicateResourceException("Asset no already exists: " + assetNo);
-            }
+        if (assetNo == null) {
+            throw new BadRequestException("Asset No is required");
+        }
+        boolean duplicate = repository.findByBuIdAndAssetNoIgnoreCase(d.getBuId(), assetNo).stream()
+                .anyMatch(x -> selfId == null || !x.getId().equals(selfId));
+        if (duplicate) {
+            throw new DuplicateResourceException("Asset no already exists: " + assetNo);
         }
 
         // FK validations if provided (supports ItemMaster and legacy AssetItem)
@@ -414,8 +415,14 @@ public class AssetBookRegisterServiceImpl implements AssetBookRegisterService {
         if (d.getAssetMajorCategoryId() != null && !depriCategoryRepository.existsById(d.getAssetMajorCategoryId())) {
             throw new ResourceNotFoundException("Asset Major Category (Depreciation Category) not found with id: " + d.getAssetMajorCategoryId());
         }
-        if (d.getAssetOwnerId() != null && !departmentRepository.existsById(d.getAssetOwnerId())) {
-            throw new ResourceNotFoundException("Asset Owner (Department) not found with id: " + d.getAssetOwnerId());
+        Long resolvedAssetOwnerId = d.getAssetOwnerId();
+        if (resolvedAssetOwnerId == null && d.getAssetItemId() != null && itemMasterRepository != null) {
+            resolvedAssetOwnerId = itemMasterRepository.findById(d.getAssetItemId())
+                    .map(com.tse.erp.module.item.entity.ItemMaster::getAssetOwnerId)
+                    .orElse(null);
+        }
+        if (resolvedAssetOwnerId != null && !departmentRepository.existsById(resolvedAssetOwnerId)) {
+            throw new ResourceNotFoundException("Asset Owner (Department) not found with id: " + resolvedAssetOwnerId);
         }
         if (d.getAllocationRefId() != null) {
             String allocType = d.getAllocationType() != null ? d.getAllocationType().trim().toLowerCase() : "";
@@ -460,7 +467,7 @@ public class AssetBookRegisterServiceImpl implements AssetBookRegisterService {
         target.setAssetNo(assetNo);
         target.setIsSetItem(d.getIsSetItem() != null ? d.getIsSetItem() : 0);
         target.setAssetMajorCategoryId(d.getAssetMajorCategoryId());
-        target.setAssetOwnerId(d.getAssetOwnerId());
+        target.setAssetOwnerId(resolvedAssetOwnerId);
         target.setAllocationType(ValidationUtil.optionalText(d.getAllocationType(), "Allocation type", 50));
         target.setAllocationRefId(d.getAllocationRefId());
         target.setUsageStatus(ValidationUtil.optionalText(d.getUsageStatus(), "Usage status", 50));

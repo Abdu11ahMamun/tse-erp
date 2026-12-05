@@ -167,6 +167,24 @@ public class AssetMovementServiceImpl implements AssetMovementService {
         });
         assetAllocationHistoryRepository.saveAndFlush(newHistory);
 
+        if (saved.getAssetBookId() != null) {
+            assetBookRegisterRepository.findById(saved.getAssetBookId()).ifPresent(book -> {
+                book.setAllocationType(saved.getMAllocationType());
+                book.setAllocationRefId(saved.getMAllocationRefId());
+                book.setUsageStatus(saved.getMUsageStatus());
+                book.setAssetCondition(saved.getMAssetCondition());
+                book.setAssetStatus(saved.getMAssetStatus());
+                book.setAllocationDate(movementDate);
+                book.setUpdatedDatetime(LocalDateTime.now());
+                book.setUpdatedApp(AppConstants.APP_NAME);
+                CurrentUser.get().ifPresent(u -> {
+                    book.setUpdatedUserId(u.userId());
+                    book.setUpdatedEmpId(u.empId());
+                });
+                assetBookRegisterRepository.saveAndFlush(book);
+            });
+        }
+
         return toDto(saved);
     }
 

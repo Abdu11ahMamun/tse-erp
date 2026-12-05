@@ -20,6 +20,12 @@ public class ItemMasterRequestDto {
     private Integer isAssetItem;
     private Integer isSalesItem;
     private String salesRateType;
+    private Integer salesWarranty;
+    private Integer salesGuarantee;
+    private String warrantyDays;
+    private String warrantyCriteria;
+    private String guaranteeDays;
+    private String guaranteeCriteria;
     private Integer isImportItem;
     private Integer isSetItem;
 
@@ -47,6 +53,7 @@ public class ItemMasterRequestDto {
     private Integer isBarchTracking;
 
     private Long itemCategoryId;
+    private Long itemBrandId;
     private String itemStoreId;
     private String itemWarehouseId;
 

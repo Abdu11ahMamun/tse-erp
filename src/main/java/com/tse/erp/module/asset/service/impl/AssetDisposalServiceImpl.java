@@ -5,7 +5,6 @@ import com.tse.erp.exception.DuplicateResourceException;
 import com.tse.erp.exception.ResourceNotFoundException;
 import com.tse.erp.module.admin.repository.BusinessUnitRepository;
 import com.tse.erp.module.asset.entity.AssetDisposal;
-import com.tse.erp.module.asset.repository.AssetAssignRepository;
 import com.tse.erp.module.asset.repository.AssetDisposalRepository;
 import com.tse.erp.module.asset.repository.AssetItemRepository;
 import com.tse.erp.module.asset.service.AssetDisposalService;
@@ -42,7 +41,6 @@ public class AssetDisposalServiceImpl implements AssetDisposalService {
     private final AssetDisposalRepository repository;
     private final BusinessUnitRepository businessUnitRepository;
     private final AssetItemRepository assetItemRepository;
-    private final AssetAssignRepository assetAssignRepository;
     private final EmployeeRepository employeeRepository;
 
     // =========================================
@@ -218,14 +216,6 @@ public class AssetDisposalServiceImpl implements AssetDisposalService {
         if (!Integer.valueOf(1).equals(item.getStatus())) {
             throw new BadRequestException(
                     "Selected Asset Item is not active");
-        }
-        boolean assigned = assetAssignRepository
-                .findByItemIdAndActualReturnDateIsNull(r.getItemId())
-                .stream()
-                .anyMatch(a -> Integer.valueOf(1).equals(a.getStatus()));
-        if (assigned) {
-            throw new BadRequestException(
-                    "Asset is currently assigned to an employee, return it first");
         }
         boolean inDisposal = repository.findByItemId(r.getItemId()).stream()
                 .filter(x -> selfId == null || !x.getId().equals(selfId))

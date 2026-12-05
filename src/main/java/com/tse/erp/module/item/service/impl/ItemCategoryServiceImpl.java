@@ -22,8 +22,13 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -107,6 +112,78 @@ public class ItemCategoryServiceImpl implements ItemCategoryService {
         entity.setCreatedApp(AppConstants.APP_NAME);
 
         return toResponse(itemCategoryRepository.save(entity));
+    }
+
+    @Override
+    @Transactional
+    public List<ItemCategoryResponseDto> createItemCategoriesBulk(List<ItemCategoryRequestDto> requests) {
+        if (requests == null || requests.isEmpty()) {
+            throw new BadRequestException("At least one Item Category entry is required");
+        }
+
+        List<ItemCategoryResponseDto> created = new ArrayList<>();
+        Map<Long, Set<String>> seenNamesByBu = new HashMap<>();
+        Map<Long, Set<String>> seenCodesByBu = new HashMap<>();
+
+        for (int i = 0; i < requests.size(); i++) {
+            ItemCategoryRequestDto request = requests.get(i);
+            int rowNum = i + 1;
+            if (request == null) {
+                throw new BadRequestException("Row #" + rowNum + ": Item Category data is required");
+            }
+            validateParents(request.getBgId(), request.getBuId());
+
+            if (request.getCategoryName() == null || request.getCategoryName().trim().isEmpty()) {
+                throw new BadRequestException("Row #" + rowNum + ": Category Name is required");
+            }
+            String categoryName = request.getCategoryName().trim();
+            if (categoryName.length() > 150) {
+                throw new BadRequestException("Row #" + rowNum + ": Category Name cannot exceed 150 characters");
+            }
+
+            Long buId = request.getBuId();
+            Set<String> seenNames = seenNamesByBu.computeIfAbsent(buId, k -> new HashSet<>());
+            if (!seenNames.add(categoryName.toLowerCase())) {
+                throw new DuplicateResourceException("Row #" + rowNum + ": Duplicate Category Name '" + categoryName + "' in bulk entry");
+            }
+            if (itemCategoryRepository.existsByBuIdAndCategoryNameIgnoreCase(buId, categoryName)) {
+                throw new DuplicateResourceException("Row #" + rowNum + ": Category Name '" + categoryName + "' already exists for this Business Unit");
+            }
+
+            Set<String> seenCodes = seenCodesByBu.computeIfAbsent(buId, k -> new HashSet<>());
+            String categoryCode = request.getCategoryCode();
+            if (categoryCode == null || categoryCode.trim().isEmpty()) {
+                categoryCode = generateNextCategoryCode(buId);
+            } else {
+                categoryCode = categoryCode.trim();
+                if (categoryCode.length() > 50) {
+                    throw new BadRequestException("Row #" + rowNum + ": Category Code cannot exceed 50 characters");
+                }
+                if (!seenCodes.add(categoryCode.toLowerCase())) {
+                    throw new DuplicateResourceException("Row #" + rowNum + ": Duplicate Category Code '" + categoryCode + "' in bulk entry");
+                }
+                if (itemCategoryRepository.existsByBuIdAndCategoryCodeIgnoreCase(buId, categoryCode)) {
+                    throw new DuplicateResourceException("Row #" + rowNum + ": Category Code '" + categoryCode + "' already exists for this Business Unit");
+                }
+            }
+            seenCodes.add(categoryCode.toLowerCase());
+
+            StatusUtil.validate(request.getStatus());
+
+            ItemCategory entity = ItemCategory.builder()
+                    .bgId(request.getBgId())
+                    .buId(buId)
+                    .categoryName(categoryName)
+                    .categoryCode(categoryCode)
+                    .build();
+            entity.setStatus(request.getStatus() != null ? request.getStatus() : 1);
+            entity.setCreatedApp(AppConstants.APP_NAME);
+
+            ItemCategory saved = itemCategoryRepository.saveAndFlush(entity);
+            created.add(toResponse(saved));
+        }
+
+        return created;
     }
 
     @Override

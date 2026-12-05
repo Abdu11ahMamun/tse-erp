@@ -15,6 +15,8 @@ public interface ItemAttributeService {
 
     ItemAttributeResponseDto createItemAttribute(ItemAttributeRequestDto request);
 
+    List<ItemAttributeResponseDto> createItemAttributesBulk(List<ItemAttributeRequestDto> requests);
+
     ItemAttributeResponseDto updateItemAttribute(Long id, ItemAttributeRequestDto request);
 
     void deleteItemAttribute(Long id);

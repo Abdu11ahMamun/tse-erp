@@ -22,8 +22,13 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -107,6 +112,78 @@ public class ItemAttributeServiceImpl implements ItemAttributeService {
         entity.setCreatedApp(AppConstants.APP_NAME);
 
         return toResponse(itemAttributeRepository.save(entity));
+    }
+
+    @Override
+    @Transactional
+    public List<ItemAttributeResponseDto> createItemAttributesBulk(List<ItemAttributeRequestDto> requests) {
+        if (requests == null || requests.isEmpty()) {
+            throw new BadRequestException("At least one Item Attribute entry is required");
+        }
+
+        List<ItemAttributeResponseDto> created = new ArrayList<>();
+        Map<Long, Set<String>> seenNamesByBu = new HashMap<>();
+        Map<Long, Set<String>> seenCodesByBu = new HashMap<>();
+
+        for (int i = 0; i < requests.size(); i++) {
+            ItemAttributeRequestDto request = requests.get(i);
+            int rowNum = i + 1;
+            if (request == null) {
+                throw new BadRequestException("Row #" + rowNum + ": Item Attribute data is required");
+            }
+            validateParents(request.getBgId(), request.getBuId());
+
+            if (request.getAttributeName() == null || request.getAttributeName().trim().isEmpty()) {
+                throw new BadRequestException("Row #" + rowNum + ": Attribute Name is required");
+            }
+            String attributeName = request.getAttributeName().trim();
+            if (attributeName.length() > 150) {
+                throw new BadRequestException("Row #" + rowNum + ": Attribute Name cannot exceed 150 characters");
+            }
+
+            Long buId = request.getBuId();
+            Set<String> seenNames = seenNamesByBu.computeIfAbsent(buId, k -> new HashSet<>());
+            if (!seenNames.add(attributeName.toLowerCase())) {
+                throw new DuplicateResourceException("Row #" + rowNum + ": Duplicate Attribute Name '" + attributeName + "' in bulk entry");
+            }
+            if (itemAttributeRepository.existsByBuIdAndAttributeNameIgnoreCase(buId, attributeName)) {
+                throw new DuplicateResourceException("Row #" + rowNum + ": Attribute Name '" + attributeName + "' already exists for this Business Unit");
+            }
+
+            Set<String> seenCodes = seenCodesByBu.computeIfAbsent(buId, k -> new HashSet<>());
+            String attributeCode = request.getAttributeCode();
+            if (attributeCode == null || attributeCode.trim().isEmpty()) {
+                attributeCode = generateNextAttributeCode(buId);
+            } else {
+                attributeCode = attributeCode.trim();
+                if (attributeCode.length() > 50) {
+                    throw new BadRequestException("Row #" + rowNum + ": Attribute Code cannot exceed 50 characters");
+                }
+                if (!seenCodes.add(attributeCode.toLowerCase())) {
+                    throw new DuplicateResourceException("Row #" + rowNum + ": Duplicate Attribute Code '" + attributeCode + "' in bulk entry");
+                }
+                if (itemAttributeRepository.existsByBuIdAndAttributeCodeIgnoreCase(buId, attributeCode)) {
+                    throw new DuplicateResourceException("Row #" + rowNum + ": Attribute Code '" + attributeCode + "' already exists for this Business Unit");
+                }
+            }
+            seenCodes.add(attributeCode.toLowerCase());
+
+            StatusUtil.validate(request.getStatus());
+
+            ItemAttribute entity = ItemAttribute.builder()
+                    .bgId(request.getBgId())
+                    .buId(buId)
+                    .attributeName(attributeName)
+                    .attributeCode(attributeCode)
+                    .build();
+            entity.setStatus(request.getStatus() != null ? request.getStatus() : 1);
+            entity.setCreatedApp(AppConstants.APP_NAME);
+
+            ItemAttribute saved = itemAttributeRepository.saveAndFlush(entity);
+            created.add(toResponse(saved));
+        }
+
+        return created;
     }
 
     @Override

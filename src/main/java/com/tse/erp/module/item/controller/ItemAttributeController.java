@@ -49,6 +49,14 @@ public class ItemAttributeController {
                 .body(itemAttributeService.createItemAttribute(request));
     }
 
+    @PostMapping("/bulk")
+    public ResponseEntity<List<ItemAttributeResponseDto>> createItemAttributesBulk(
+            @RequestBody List<ItemAttributeRequestDto> requests) {
+        return ResponseEntity
+                .status(HttpStatus.CREATED)
+                .body(itemAttributeService.createItemAttributesBulk(requests));
+    }
+
     @PutMapping("/{id}")
     public ResponseEntity<ItemAttributeResponseDto> updateItemAttribute(
             @PathVariable Long id,

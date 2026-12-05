@@ -10,7 +10,6 @@ import com.tse.erp.module.admin.entity.UserEmplMap;
 import com.tse.erp.module.admin.repository.BusinessGroupRepository;
 import com.tse.erp.module.admin.repository.BusinessUnitRepository;
 import com.tse.erp.module.admin.repository.UserEmplMapRepository;
-import com.tse.erp.module.asset.repository.AssetReceiveRepository;
 import com.tse.erp.module.hr.entity.Department;
 import com.tse.erp.module.hr.entity.Designation;
 import com.tse.erp.module.hr.entity.Employee;
@@ -67,7 +66,6 @@ public class EmployeeServiceImpl implements EmployeeService {
     private final EmployeeLeaveRepository employeeLeaveRepository;
     private final EmpAttConfigRepository empAttConfigRepository;
     private final MobileNotificationRepository mobileNotificationRepository;
-    private final AssetReceiveRepository assetReceiveRepository;
     private final EmployeeEducationRepository employeeEducationRepository;
     private final EmployeeTrainingRepository employeeTrainingRepository;
     private final EmployeeCertificationRepository employeeCertificationRepository;
@@ -755,9 +753,6 @@ public class EmployeeServiceImpl implements EmployeeService {
         }
         if (employeeRepository.existsByReportingOfficerId(id)) {
             blockers.add("other Employees (as Reporting Officer)");
-        }
-        if (assetReceiveRepository.existsByReceivedById(id)) {
-            blockers.add("Asset Receive records");
         }
 
         if (!blockers.isEmpty()) {

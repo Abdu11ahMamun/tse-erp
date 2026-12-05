@@ -20,8 +20,6 @@ public class ItemSpecificationResponseDto {
     private String businessUnitName;
 
     private String specName;
-    private String specCode;
-    private String spacCode;
     private BigDecimal sortOrder;
     private Integer status;
 

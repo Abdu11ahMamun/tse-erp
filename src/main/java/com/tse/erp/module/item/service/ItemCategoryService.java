@@ -15,6 +15,8 @@ public interface ItemCategoryService {
 
     ItemCategoryResponseDto createItemCategory(ItemCategoryRequestDto request);
 
+    List<ItemCategoryResponseDto> createItemCategoriesBulk(List<ItemCategoryRequestDto> requests);
+
     ItemCategoryResponseDto updateItemCategory(Long id, ItemCategoryRequestDto request);
 
     void deleteItemCategory(Long id);
