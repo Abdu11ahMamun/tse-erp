@@ -7,10 +7,15 @@ import com.tse.erp.module.admin.entity.BusinessUnit;
 import com.tse.erp.module.admin.repository.BusinessGroupRepository;
 import com.tse.erp.module.admin.repository.BusinessUnitRepository;
 import com.tse.erp.module.admin.repository.UserRepository;
-import com.tse.erp.module.asset.entity.AssetUom;
-import com.tse.erp.module.asset.repository.AssetUomRepository;
+import com.tse.erp.module.item.entity.ItemBrand;
+import com.tse.erp.module.item.entity.ItemCategory;
+import com.tse.erp.module.item.entity.ItemStore;
+import com.tse.erp.module.item.entity.ItemUom;
+import com.tse.erp.module.item.repository.ItemBrandRepository;
+import com.tse.erp.module.item.repository.ItemCategoryRepository;
+import com.tse.erp.module.item.repository.ItemStoreRepository;
+import com.tse.erp.module.item.repository.ItemUomRepository;
 import com.tse.erp.module.hr.repository.EmployeeRepository;
-import com.tse.erp.module.inventory.dto.InvItemAttributeDtlsDto;
 import com.tse.erp.module.inventory.dto.InvItemRequestDto;
 import com.tse.erp.module.inventory.dto.InvItemResponseDto;
 import com.tse.erp.module.inventory.entity.*;
@@ -39,17 +44,13 @@ class InvItemServiceTest {
     @Mock
     private InvItemRepository itemRepository;
     @Mock
-    private InvItemAttributeDtlsRepository itemAttributeDtlsRepository;
+    private ItemCategoryRepository itemCategoryRepository;
     @Mock
-    private InvItemCategoryRepository itemCategoryRepository;
+    private ItemBrandRepository itemBrandRepository;
     @Mock
-    private InvItemBrandRepository itemBrandRepository;
+    private ItemUomRepository itemUomRepository;
     @Mock
-    private AssetUomRepository assetUomRepository;
-    @Mock
-    private InvItemStoreRepository itemStoreRepository;
-    @Mock
-    private InvItemAttributeRepository itemAttributeRepository;
+    private ItemStoreRepository itemStoreRepository;
     @Mock
     private BusinessGroupRepository businessGroupRepository;
     @Mock
@@ -64,11 +65,10 @@ class InvItemServiceTest {
 
     private BusinessGroup businessGroup;
     private BusinessUnit businessUnit;
-    private InvItemCategory category;
-    private InvItemBrand brand;
-    private AssetUom uom;
-    private InvItemStore store;
-    private InvItemAttribute attribute;
+    private ItemCategory category;
+    private ItemBrand brand;
+    private ItemUom uom;
+    private ItemStore store;
 
     @BeforeEach
     void setUp() {
@@ -78,11 +78,10 @@ class InvItemServiceTest {
         businessUnit = BusinessUnit.builder().id(10L).bgId(1L).businessUnit("TSE Textiles").build();
         businessUnit.setStatus(1);
 
-        category = InvItemCategory.builder().id(20L).buId(10L).categoryName("Fabrics").categoryCode("CAT-00001").build();
-        brand = InvItemBrand.builder().id(30L).buId(10L).brandName("CottonCo").brandCode("BRD-00001").build();
-        uom = AssetUom.builder().id(40L).buId(10L).unitName("Meter").build();
-        store = InvItemStore.builder().id(50L).buId(10L).storeName("Central Store").storeCode("STR-00001").build();
-        attribute = InvItemAttribute.builder().id(60L).buId(10L).attributeName("Color").attributeCode("ATTR-00001").build();
+        category = ItemCategory.builder().id(20L).buId(10L).categoryName("Fabrics").categoryCode("CAT-00001").build();
+        brand = ItemBrand.builder().id(30L).buId(10L).brandName("CottonCo").brandCode("BRD-00001").build();
+        uom = ItemUom.builder().id(40L).buId(10L).unitName("Meter").build();
+        store = ItemStore.builder().id(50L).buId(10L).storeName("Central Store").storeCode("STR-00001").build();
     }
 
     @Test
@@ -95,7 +94,7 @@ class InvItemServiceTest {
 
         when(itemCategoryRepository.findById(20L)).thenReturn(Optional.of(category));
         when(itemBrandRepository.findById(30L)).thenReturn(Optional.of(brand));
-        when(assetUomRepository.findById(40L)).thenReturn(Optional.of(uom));
+        when(itemUomRepository.findById(40L)).thenReturn(Optional.of(uom));
         when(itemStoreRepository.findById(50L)).thenReturn(Optional.of(store));
 
         InvItem saved = InvItem.builder()
@@ -112,7 +111,6 @@ class InvItemServiceTest {
                 .build();
         saved.setStatus(1);
         when(itemRepository.save(any(InvItem.class))).thenReturn(saved);
-        when(itemAttributeDtlsRepository.findByItemIdOrderByIdAsc(100L)).thenReturn(Collections.emptyList());
 
         InvItemRequestDto request = InvItemRequestDto.builder()
                 .bgId(1L)
@@ -136,61 +134,6 @@ class InvItemServiceTest {
         assertThat(response.getBrandName()).isEqualTo("CottonCo");
         assertThat(response.getUomName()).isEqualTo("Meter");
         assertThat(response.getStoreName()).isEqualTo("Central Store");
-    }
-
-    @Test
-    void createItem_withDetails_success() {
-        when(businessGroupRepository.findById(1L)).thenReturn(Optional.of(businessGroup));
-        when(businessUnitRepository.findById(10L)).thenReturn(Optional.of(businessUnit));
-        when(itemRepository.existsByBuIdAndItemNameIgnoreCase(10L, "Silk Fabric")).thenReturn(false);
-        when(itemRepository.countByBuId(10L)).thenReturn(1L);
-        when(itemRepository.existsByBuIdAndItemCodeIgnoreCase(10L, "ITEM-00002")).thenReturn(false);
-        when(itemAttributeRepository.findById(60L)).thenReturn(Optional.of(attribute));
-
-        InvItem saved = InvItem.builder()
-                .id(101L)
-                .bgId(1L)
-                .buId(10L)
-                .itemName("Silk Fabric")
-                .itemCode("ITEM-00002")
-                .build();
-        saved.setStatus(1);
-        when(itemRepository.save(any(InvItem.class))).thenReturn(saved);
-
-        InvItemAttributeDtls savedDtl = InvItemAttributeDtls.builder()
-                .id(201L)
-                .bgId(1L)
-                .buId(10L)
-                .itemId(101L)
-                .attributeId(60L)
-                .price(new BigDecimal("150.00"))
-                .openingStock(new BigDecimal("10.00"))
-                .build();
-        savedDtl.setStatus(1);
-        when(itemAttributeDtlsRepository.findByItemIdOrderByIdAsc(101L)).thenReturn(List.of(savedDtl));
-
-        InvItemAttributeDtlsDto dtlDto = InvItemAttributeDtlsDto.builder()
-                .attributeId(60L)
-                .price(new BigDecimal("150.00"))
-                .openingStock(new BigDecimal("10.00"))
-                .status(1)
-                .build();
-
-        InvItemRequestDto request = InvItemRequestDto.builder()
-                .bgId(1L)
-                .buId(10L)
-                .itemName("Silk Fabric")
-                .status(1)
-                .attributeDetails(List.of(dtlDto))
-                .build();
-
-        InvItemResponseDto response = itemService.createItem(request);
-
-        assertThat(response).isNotNull();
-        assertThat(response.getId()).isEqualTo(101L);
-        assertThat(response.getAttributeDetails()).hasSize(1);
-        assertThat(response.getAttributeDetails().get(0).getAttributeName()).isEqualTo("Color");
-        verify(itemAttributeDtlsRepository).saveAll(any());
     }
 
     @Test
@@ -246,7 +189,6 @@ class InvItemServiceTest {
         when(itemRepository.findByBuIdAndItemNameIgnoreCase(10L, "Updated Fabric")).thenReturn(Optional.empty());
         when(itemRepository.findByBuIdAndItemCodeIgnoreCase(10L, "ITEM-00001")).thenReturn(Optional.of(existing));
         when(itemRepository.save(any(InvItem.class))).thenReturn(existing);
-        when(itemAttributeDtlsRepository.findByItemIdOrderByIdAsc(100L)).thenReturn(Collections.emptyList());
 
         InvItemRequestDto request = InvItemRequestDto.builder()
                 .bgId(1L)
@@ -263,16 +205,12 @@ class InvItemServiceTest {
     }
 
     @Test
-    void deleteItem_success_deletesDetailsFirst() {
+    void deleteItem_success() {
         InvItem existing = InvItem.builder().id(100L).build();
         when(itemRepository.findById(100L)).thenReturn(Optional.of(existing));
 
-        InvItemAttributeDtls dtl = InvItemAttributeDtls.builder().id(201L).itemId(100L).build();
-        when(itemAttributeDtlsRepository.findByItemIdOrderByIdAsc(100L)).thenReturn(List.of(dtl));
-
         itemService.deleteItem(100L);
 
-        verify(itemAttributeDtlsRepository).deleteAll(List.of(dtl));
         verify(itemRepository).delete(existing);
     }
 

@@ -1,6 +1,5 @@
 package com.tse.erp.module.inventory.controller;
 
-import com.tse.erp.module.inventory.dto.InvItemAttributeDtlsDto;
 import com.tse.erp.module.inventory.dto.InvItemRequestDto;
 import com.tse.erp.module.inventory.dto.InvItemResponseDto;
 import com.tse.erp.module.inventory.service.InvItemService;
@@ -64,36 +63,6 @@ public class InvItemController {
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> deleteItem(@PathVariable Long id) {
         itemService.deleteItem(id);
-        return ResponseEntity.noContent().build();
-    }
-
-    @GetMapping("/{id}/details")
-    public ResponseEntity<List<InvItemAttributeDtlsDto>> getItemDetails(@PathVariable Long id) {
-        return ResponseEntity.ok(itemService.getItemDetails(id));
-    }
-
-    @PostMapping("/{itemId}/details")
-    public ResponseEntity<InvItemAttributeDtlsDto> addItemDetail(
-            @PathVariable Long itemId,
-            @RequestBody InvItemAttributeDtlsDto detailDto) {
-        return ResponseEntity
-                .status(HttpStatus.CREATED)
-                .body(itemService.addItemDetail(itemId, detailDto));
-    }
-
-    @PutMapping("/{itemId}/details/{detailId}")
-    public ResponseEntity<InvItemAttributeDtlsDto> updateItemDetail(
-            @PathVariable Long itemId,
-            @PathVariable Long detailId,
-            @RequestBody InvItemAttributeDtlsDto detailDto) {
-        return ResponseEntity.ok(itemService.updateItemDetail(itemId, detailId, detailDto));
-    }
-
-    @DeleteMapping("/{itemId}/details/{detailId}")
-    public ResponseEntity<Void> deleteItemDetail(
-            @PathVariable Long itemId,
-            @PathVariable Long detailId) {
-        itemService.deleteItemDetail(itemId, detailId);
         return ResponseEntity.noContent().build();
     }
 }

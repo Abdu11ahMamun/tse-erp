@@ -16,5 +16,7 @@ public interface AssetMovementService {
 
     AssetMovementDto changeStatus(Long id, Integer status);
 
+    AssetMovementDto approveAssetMovement(Long id);
+
     void deleteAssetMovement(Long id);
 }

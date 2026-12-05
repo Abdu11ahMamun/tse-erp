@@ -33,7 +33,7 @@ import com.tse.erp.module.item.repository.ItemSpecificationRepository;
 import com.tse.erp.module.hr.entity.Department;
 import com.tse.erp.module.hr.repository.DepartmentRepository;
 import com.tse.erp.module.hr.repository.EmployeeRepository;
-import com.tse.erp.module.inventory.repository.InvItemStoreRepository;
+import com.tse.erp.module.item.repository.ItemStoreRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -66,7 +66,7 @@ public class AssetBookRegisterServiceImpl implements AssetBookRegisterService {
     private final AssetAllocationHistoryRepository assetAllocationHistoryRepository;
     private final AssetRemarksHistoryRepository assetRemarksHistoryRepository;
     private final AssetLocationRepository assetLocationRepository;
-    private final InvItemStoreRepository invItemStoreRepository;
+    private final ItemStoreRepository itemStoreRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -282,8 +282,8 @@ public class AssetBookRegisterServiceImpl implements AssetBookRegisterService {
             if (e.getAllocationRefId() != null) {
                 String aType = e.getAllocationType() != null ? e.getAllocationType().trim().toLowerCase() : "";
                 if (aType.contains("store")) {
-                    refName = invItemStoreRepository != null
-                            ? invItemStoreRepository.findById(e.getAllocationRefId())
+                    refName = itemStoreRepository != null
+                            ? itemStoreRepository.findById(e.getAllocationRefId())
                                 .map(st -> (st.getStoreCode() != null && !st.getStoreCode().trim().isEmpty())
                                         ? st.getStoreCode().trim() + " - " + st.getStoreName()
                                         : st.getStoreName())
@@ -420,7 +420,7 @@ public class AssetBookRegisterServiceImpl implements AssetBookRegisterService {
         if (d.getAllocationRefId() != null) {
             String allocType = d.getAllocationType() != null ? d.getAllocationType().trim().toLowerCase() : "";
             if (allocType.contains("store")) {
-                if (invItemStoreRepository != null && !invItemStoreRepository.existsById(d.getAllocationRefId())) {
+                if (itemStoreRepository != null && !itemStoreRepository.existsById(d.getAllocationRefId())) {
                     throw new ResourceNotFoundException("Allocation Store not found with id: " + d.getAllocationRefId());
                 }
             } else if (allocType.contains("location")) {

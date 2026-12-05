@@ -29,6 +29,9 @@ public class ItemMasterSalesRate extends BaseEntity {
     @Column(name = "bu_id", nullable = false)
     private Long buId;
 
+    @Column(name = "item_id", nullable = false)
+    private Long itemId;
+
     @Column(name = "from_date")
     private LocalDate fromDate;
 

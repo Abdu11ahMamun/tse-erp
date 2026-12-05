@@ -21,7 +21,7 @@ import com.tse.erp.module.asset.repository.AssetItemRepository;
 import com.tse.erp.module.asset.repository.AssetLocationRepository;
 import com.tse.erp.module.asset.repository.AssetReceiveRepository;
 import com.tse.erp.module.asset.repository.AssetReceiveSpecRepository;
-import com.tse.erp.module.asset.repository.AssetUomRepository;
+import com.tse.erp.module.item.repository.ItemUomRepository;
 import com.tse.erp.module.asset.repository.CustodianDtlRepository;
 import com.tse.erp.module.asset.repository.CustodianRepository;
 import com.tse.erp.module.asset.repository.DepriCategoryRepository;
@@ -52,7 +52,7 @@ public class AssetReceiveServiceImpl implements AssetReceiveService {
 
     private final AssetItemRepository assetItemRepository;
     private final DepriCategoryRepository depriCategoryRepository;
-    private final AssetUomRepository assetUomRepository;
+    private final ItemUomRepository itemUomRepository;
     private final AfmSupplierInfoRepository supplierRepository;
     private final CustodianRepository custodianRepository;
     private final CustodianDtlRepository custodianDtlRepository;
@@ -504,7 +504,7 @@ public class AssetReceiveServiceImpl implements AssetReceiveService {
         if (id == null) {
             throw new BadRequestException("UOM cannot be empty");
         }
-        var uom = assetUomRepository.findById(id)
+        var uom = itemUomRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "UOM not found with id: " + id));
         requireActive(uom.getStatus(), "Selected UOM is not active");

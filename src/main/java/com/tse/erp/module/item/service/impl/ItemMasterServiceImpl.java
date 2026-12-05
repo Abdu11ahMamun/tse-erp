@@ -13,28 +13,36 @@ import com.tse.erp.module.admin.repository.BusinessGroupRepository;
 import com.tse.erp.module.admin.repository.BusinessUnitRepository;
 import com.tse.erp.module.admin.repository.UserRepository;
 import com.tse.erp.module.asset.entity.AssetLookupValue;
-import com.tse.erp.module.asset.entity.AssetUom;
+import com.tse.erp.module.item.entity.ItemUom;
 import com.tse.erp.module.asset.repository.AssetLookupValueRepository;
-import com.tse.erp.module.asset.repository.AssetUomRepository;
+import com.tse.erp.module.item.repository.ItemUomRepository;
 import com.tse.erp.module.hr.entity.Department;
 import com.tse.erp.module.hr.entity.Employee;
 import com.tse.erp.module.hr.repository.DepartmentRepository;
 import com.tse.erp.module.hr.repository.EmployeeRepository;
-import com.tse.erp.module.inventory.entity.InvItemCategory;
-import com.tse.erp.module.inventory.entity.InvItemStore;
-import com.tse.erp.module.inventory.entity.InvItemWarehouse;
-import com.tse.erp.module.inventory.repository.InvItemCategoryRepository;
-import com.tse.erp.module.inventory.repository.InvItemStoreRepository;
-import com.tse.erp.module.inventory.repository.InvItemWarehouseRepository;
+import com.tse.erp.module.item.dto.ItemMasterAttributeRateDto;
 import com.tse.erp.module.item.dto.ItemMasterRequestDto;
 import com.tse.erp.module.item.dto.ItemMasterResponseDto;
+import com.tse.erp.module.item.dto.ItemMasterSalesRateDto;
 import com.tse.erp.module.item.dto.ItemMasterSetDto;
 import com.tse.erp.module.item.dto.ItemSpecicationMapDto;
+import com.tse.erp.module.item.entity.ItemAttribute;
+import com.tse.erp.module.item.entity.ItemCategory;
 import com.tse.erp.module.item.entity.ItemMaster;
+import com.tse.erp.module.item.entity.ItemMasterAttributeRate;
+import com.tse.erp.module.item.entity.ItemMasterSalesRate;
 import com.tse.erp.module.item.entity.ItemMasterSet;
 import com.tse.erp.module.item.entity.ItemSpecicationMap;
 import com.tse.erp.module.item.entity.ItemSpecification;
+import com.tse.erp.module.item.entity.ItemStore;
+import com.tse.erp.module.item.entity.ItemWarehouse;
+import com.tse.erp.module.item.repository.ItemAttributeRepository;
+import com.tse.erp.module.item.repository.ItemCategoryRepository;
+import com.tse.erp.module.item.repository.ItemStoreRepository;
+import com.tse.erp.module.item.repository.ItemWarehouseRepository;
+import com.tse.erp.module.item.repository.ItemMasterAttributeRateRepository;
 import com.tse.erp.module.item.repository.ItemMasterRepository;
+import com.tse.erp.module.item.repository.ItemMasterSalesRateRepository;
 import com.tse.erp.module.item.repository.ItemMasterSetRepository;
 import com.tse.erp.module.item.repository.ItemSpecicationMapRepository;
 import com.tse.erp.module.item.repository.ItemSpecificationRepository;
@@ -59,13 +67,16 @@ public class ItemMasterServiceImpl implements ItemMasterService {
     private final DepartmentRepository departmentRepository;
     private final EmployeeRepository employeeRepository;
     private final AssetLookupValueRepository assetLookupValueRepository;
-    private final AssetUomRepository assetUomRepository;
-    private final InvItemCategoryRepository invItemCategoryRepository;
-    private final InvItemStoreRepository invItemStoreRepository;
-    private final InvItemWarehouseRepository invItemWarehouseRepository;
+    private final ItemUomRepository itemUomRepository;
+    private final ItemCategoryRepository itemCategoryRepository;
+    private final ItemStoreRepository itemStoreRepository;
+    private final ItemWarehouseRepository itemWarehouseRepository;
     private final ItemSpecicationMapRepository itemSpecicationMapRepository;
     private final ItemSpecificationRepository itemSpecificationRepository;
     private final ItemMasterSetRepository itemMasterSetRepository;
+    private final ItemAttributeRepository itemAttributeRepository;
+    private final ItemMasterAttributeRateRepository itemMasterAttributeRateRepository;
+    private final ItemMasterSalesRateRepository itemMasterSalesRateRepository;
 
     @Override
     public List<ItemMasterResponseDto> getAllItemMasters(
@@ -162,6 +173,8 @@ public class ItemMasterServiceImpl implements ItemMasterService {
         ItemMaster saved = itemMasterRepository.save(entity);
         saveSpecifications(saved, request.getItemSpecifications());
         saveItemSets(saved, request.getItemSets());
+        saveAttributeRates(saved, request.getItemAttributeRates());
+        saveSalesRates(saved, request.getItemSalesRates());
         return toResponse(saved);
     }
 
@@ -245,6 +258,18 @@ public class ItemMasterServiceImpl implements ItemMasterService {
         if (request.getItemSets() != null) {
             saveItemSets(saved, request.getItemSets());
         }
+        if (request.getItemAttributeRates() != null
+                || saved.getIsSalesItem() == null
+                || saved.getIsSalesItem() != 1
+                || !"Attribute wise".equalsIgnoreCase(saved.getSalesRateType())) {
+            saveAttributeRates(saved, request.getItemAttributeRates());
+        }
+        if (request.getItemSalesRates() != null
+                || saved.getIsSalesItem() == null
+                || saved.getIsSalesItem() != 1
+                || "Attribute wise".equalsIgnoreCase(saved.getSalesRateType())) {
+            saveSalesRates(saved, request.getItemSalesRates());
+        }
         return toResponse(saved);
     }
 
@@ -254,6 +279,8 @@ public class ItemMasterServiceImpl implements ItemMasterService {
         ItemMaster existing = findItemMaster(id);
         itemSpecicationMapRepository.deleteByItemMasterId(id);
         itemMasterSetRepository.deleteByItemMasterId(id);
+        itemMasterAttributeRateRepository.deleteByItemId(id);
+        itemMasterSalesRateRepository.deleteByItemId(id);
         itemMasterRepository.delete(existing);
     }
 
@@ -310,6 +337,71 @@ public class ItemMasterServiceImpl implements ItemMasterService {
                 setMap.setCreatedApp(AppConstants.APP_NAME);
                 itemMasterSetRepository.save(setMap);
             }
+        }
+    }
+
+    private void saveAttributeRates(ItemMaster entity, List<ItemMasterAttributeRateDto> attrDtos) {
+        itemMasterAttributeRateRepository.deleteByItemId(entity.getId());
+        if (entity.getIsSalesItem() == null
+                || entity.getIsSalesItem() != 1
+                || !"Attribute wise".equalsIgnoreCase(entity.getSalesRateType())
+                || attrDtos == null) {
+            return;
+        }
+        Set<Long> seenAttributeIds = new HashSet<>();
+        for (ItemMasterAttributeRateDto dto : attrDtos) {
+            if (dto == null || dto.getAttributeId() == null) {
+                continue;
+            }
+            if (!seenAttributeIds.add(dto.getAttributeId())) {
+                throw new DuplicateResourceException("Duplicate attribute is not allowed in Item Attributes (Attribute ID: " + dto.getAttributeId() + ")");
+            }
+            itemAttributeRepository.findById(dto.getAttributeId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Item Attribute not found with id: " + dto.getAttributeId()));
+            ItemMasterAttributeRate attrRate = ItemMasterAttributeRate.builder()
+                    .bgId(entity.getBgId())
+                    .buId(entity.getBuId())
+                    .itemId(entity.getId())
+                    .attributeId(dto.getAttributeId())
+                    .price(dto.getPrice())
+                    .openingStock(dto.getOpeningStock())
+                    .openingDate(dto.getOpeningDate())
+                    .build();
+            attrRate.setStatus(dto.getStatus() != null ? dto.getStatus() : 1);
+            attrRate.setCreatedApp(AppConstants.APP_NAME);
+            itemMasterAttributeRateRepository.save(attrRate);
+        }
+    }
+
+    private void saveSalesRates(ItemMaster entity, List<ItemMasterSalesRateDto> rateDtos) {
+        itemMasterSalesRateRepository.deleteByItemId(entity.getId());
+        if (entity.getIsSalesItem() == null
+                || entity.getIsSalesItem() != 1
+                || "Attribute wise".equalsIgnoreCase(entity.getSalesRateType())
+                || rateDtos == null) {
+            return;
+        }
+        for (ItemMasterSalesRateDto dto : rateDtos) {
+            if (dto == null) {
+                continue;
+            }
+            if (dto.getFromDate() == null && dto.getToDate() == null && dto.getRate() == null) {
+                continue;
+            }
+            if (dto.getFromDate() != null && dto.getToDate() != null && dto.getFromDate().isAfter(dto.getToDate())) {
+                throw new BadRequestException("From Date cannot be greater than To Date");
+            }
+            ItemMasterSalesRate salesRate = ItemMasterSalesRate.builder()
+                    .bgId(entity.getBgId())
+                    .buId(entity.getBuId())
+                    .itemId(entity.getId())
+                    .fromDate(dto.getFromDate())
+                    .toDate(dto.getToDate())
+                    .rate(dto.getRate())
+                    .build();
+            salesRate.setStatus(dto.getStatus() != null ? dto.getStatus() : 1);
+            salesRate.setCreatedApp(AppConstants.APP_NAME);
+            itemMasterSalesRateRepository.save(salesRate);
         }
     }
 
@@ -371,14 +463,14 @@ public class ItemMasterServiceImpl implements ItemMasterService {
                 : null;
 
         String itemCategoryName = entity.getItemCategoryId() != null
-                ? invItemCategoryRepository.findById(entity.getItemCategoryId()).map(InvItemCategory::getCategoryName).orElse(null)
+                ? itemCategoryRepository.findById(entity.getItemCategoryId()).map(ItemCategory::getCategoryName).orElse(null)
                 : null;
 
         String itemStoreName = resolveStoreNames(entity.getItemStoreId());
         String itemWarehouseName = resolveWarehouseNames(entity.getItemWarehouseId());
 
         String uomName = entity.getUomId() != null
-                ? assetUomRepository.findById(entity.getUomId()).map(AssetUom::getUnitName).orElse(null)
+                ? itemUomRepository.findById(entity.getUomId()).map(ItemUom::getUnitName).orElse(null)
                 : null;
 
         List<ItemSpecicationMap> specMaps = itemSpecicationMapRepository.findByItemMasterIdOrderBySortOrderAscIdAsc(entity.getId());
@@ -447,6 +539,68 @@ public class ItemMasterServiceImpl implements ItemMasterService {
                     .build();
         }).toList();
 
+        List<ItemMasterAttributeRate> attrRates = itemMasterAttributeRateRepository.findByItemIdOrderByIdAsc(entity.getId());
+        List<ItemMasterAttributeRateDto> attrRateDtos = attrRates.stream().map(ar -> {
+            ItemAttribute attr = ar.getAttributeId() != null
+                    ? itemAttributeRepository.findById(ar.getAttributeId()).orElse(null)
+                    : null;
+            String cUserName = ar.getCreatedUserId() != null
+                    ? userRepository.findById(ar.getCreatedUserId()).map(User::getUserName).orElse(null)
+                    : null;
+            String cEmpName = ar.getCreatedEmpId() != null
+                    ? employeeRepository.findById(ar.getCreatedEmpId())
+                    .map(e -> (e.getEmployeeCode() != null && !e.getEmployeeCode().isBlank() ? e.getEmployeeCode() + ": " : "") + e.getEmployeeName()).orElse(null)
+                    : null;
+
+            return ItemMasterAttributeRateDto.builder()
+                    .id(ar.getId())
+                    .bgId(ar.getBgId())
+                    .buId(ar.getBuId())
+                    .itemId(ar.getItemId())
+                    .attributeId(ar.getAttributeId())
+                    .attributeName(attr != null ? attr.getAttributeName() : null)
+                    .attributeCode(attr != null ? attr.getAttributeCode() : null)
+                    .price(ar.getPrice())
+                    .openingStock(ar.getOpeningStock())
+                    .openingDate(ar.getOpeningDate())
+                    .status(ar.getStatus())
+                    .createdUserId(ar.getCreatedUserId())
+                    .createdUserName(cUserName)
+                    .createdEmpId(ar.getCreatedEmpId())
+                    .createdEmpName(cEmpName)
+                    .createdDatetime(ar.getCreatedDatetime())
+                    .createdApp(ar.getCreatedApp())
+                    .build();
+        }).toList();
+
+        List<ItemMasterSalesRate> salesRates = itemMasterSalesRateRepository.findByItemIdOrderByIdAsc(entity.getId());
+        List<ItemMasterSalesRateDto> salesRateDtos = salesRates.stream().map(sr -> {
+            String cUserName = sr.getCreatedUserId() != null
+                    ? userRepository.findById(sr.getCreatedUserId()).map(User::getUserName).orElse(null)
+                    : null;
+            String cEmpName = sr.getCreatedEmpId() != null
+                    ? employeeRepository.findById(sr.getCreatedEmpId())
+                    .map(e -> (e.getEmployeeCode() != null && !e.getEmployeeCode().isBlank() ? e.getEmployeeCode() + ": " : "") + e.getEmployeeName()).orElse(null)
+                    : null;
+
+            return ItemMasterSalesRateDto.builder()
+                    .id(sr.getId())
+                    .bgId(sr.getBgId())
+                    .buId(sr.getBuId())
+                    .itemId(sr.getItemId())
+                    .fromDate(sr.getFromDate())
+                    .toDate(sr.getToDate())
+                    .rate(sr.getRate())
+                    .status(sr.getStatus())
+                    .createdUserId(sr.getCreatedUserId())
+                    .createdUserName(cUserName)
+                    .createdEmpId(sr.getCreatedEmpId())
+                    .createdEmpName(cEmpName)
+                    .createdDatetime(sr.getCreatedDatetime())
+                    .createdApp(sr.getCreatedApp())
+                    .build();
+        }).toList();
+
         return ItemMasterResponseDto.builder()
                 .id(entity.getId())
                 .bgId(entity.getBgId())
@@ -493,6 +647,8 @@ public class ItemMasterServiceImpl implements ItemMasterService {
                 .status(entity.getStatus())
                 .itemSpecifications(specDtos)
                 .itemSets(setDtos)
+                .itemAttributeRates(attrRateDtos)
+                .itemSalesRates(salesRateDtos)
                 .createdUserId(entity.getCreatedUserId())
                 .createdUserName(createdUserName)
                 .createdEmpId(entity.getCreatedEmpId())
@@ -526,7 +682,7 @@ public class ItemMasterServiceImpl implements ItemMasterService {
                 .map(idStr -> {
                     try {
                         Long sid = Long.parseLong(idStr);
-                        return invItemStoreRepository.findById(sid).map(InvItemStore::getStoreName).orElse(null);
+                        return itemStoreRepository.findById(sid).map(ItemStore::getStoreName).orElse(null);
                     } catch (NumberFormatException ex) {
                         return null;
                     }
@@ -544,7 +700,7 @@ public class ItemMasterServiceImpl implements ItemMasterService {
                 .map(idStr -> {
                     try {
                         Long wid = Long.parseLong(idStr);
-                        return invItemWarehouseRepository.findById(wid).map(InvItemWarehouse::getWarehouseName).orElse(null);
+                        return itemWarehouseRepository.findById(wid).map(ItemWarehouse::getWarehouseName).orElse(null);
                     } catch (NumberFormatException ex) {
                         return null;
                     }

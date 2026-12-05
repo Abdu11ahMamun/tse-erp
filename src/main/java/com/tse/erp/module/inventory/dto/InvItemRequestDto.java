@@ -27,7 +27,5 @@ public class InvItemRequestDto {
     private String warrantyCriteria;
 
     private Integer status;
-
-    private List<InvItemAttributeDtlsDto> attributeDetails;
 }
 

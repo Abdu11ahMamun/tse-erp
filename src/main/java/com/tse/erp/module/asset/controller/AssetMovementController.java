@@ -48,6 +48,11 @@ public class AssetMovementController {
         return ResponseEntity.ok(service.changeStatus(id, status));
     }
 
+    @PatchMapping("/{id}/approve")
+    public ResponseEntity<AssetMovementDto> approve(@PathVariable Long id) {
+        return ResponseEntity.ok(service.approveAssetMovement(id));
+    }
+
     @DeleteMapping("/{id}")
     public ResponseEntity<Void> delete(@PathVariable Long id) {
         service.deleteAssetMovement(id);

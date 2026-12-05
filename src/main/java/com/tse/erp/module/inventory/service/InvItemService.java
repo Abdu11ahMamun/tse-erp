@@ -1,6 +1,5 @@
 package com.tse.erp.module.inventory.service;
 
-import com.tse.erp.module.inventory.dto.InvItemAttributeDtlsDto;
 import com.tse.erp.module.inventory.dto.InvItemRequestDto;
 import com.tse.erp.module.inventory.dto.InvItemResponseDto;
 
@@ -20,13 +19,5 @@ public interface InvItemService {
     InvItemResponseDto updateItem(Long id, InvItemRequestDto request);
 
     void deleteItem(Long id);
-
-    List<InvItemAttributeDtlsDto> getItemDetails(Long itemId);
-
-    InvItemAttributeDtlsDto addItemDetail(Long itemId, InvItemAttributeDtlsDto detailDto);
-
-    InvItemAttributeDtlsDto updateItemDetail(Long itemId, Long detailId, InvItemAttributeDtlsDto detailDto);
-
-    void deleteItemDetail(Long itemId, Long detailId);
 }
 

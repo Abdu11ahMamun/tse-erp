@@ -203,75 +203,74 @@ public class AfmDatabaseConstraintInitializer implements ApplicationRunner {
                 "FK_AFM_CUSTOMER_INFO_BU"
         );
         ensureForeignKeyConstraint(
-                "INV_ITEM_CATEGORY",
-                "BG_ID",
+                "item_category",
+                "bg_id",
                 "ADMIN_BG",
                 "ID",
-                "FK_INV_ITEM_CAT_BG"
+                "fk_item_category_bg"
         );
         ensureForeignKeyConstraint(
-                "INV_ITEM_CATEGORY",
-                "BU_ID",
+                "item_category",
+                "bu_id",
                 "ADMIN_BU",
                 "ID",
-                "FK_INV_ITEM_CAT_BU"
+                "fk_item_category_bu"
         );
         ensureForeignKeyConstraint(
-                "INV_ITEM_BRAND",
-                "BG_ID",
+                "item_brand",
+                "bg_id",
                 "ADMIN_BG",
                 "ID",
-                "FK_INV_ITEM_BRAND_BG"
+                "fk_item_brand_bg"
         );
         ensureForeignKeyConstraint(
-                "INV_ITEM_BRAND",
-                "BU_ID",
+                "item_brand",
+                "bu_id",
                 "ADMIN_BU",
                 "ID",
-                "FK_INV_ITEM_BRAND_BU"
+                "fk_item_brand_bu"
         );
         ensureForeignKeyConstraint(
-                "INV_ITEM_STORE",
-                "BG_ID",
+                "item_store",
+                "bg_id",
                 "ADMIN_BG",
                 "ID",
-                "FK_INV_ITEM_STORE_BG"
+                "fk_item_store_bg"
         );
         ensureForeignKeyConstraint(
-                "INV_ITEM_STORE",
-                "BU_ID",
+                "item_store",
+                "bu_id",
                 "ADMIN_BU",
                 "ID",
-                "FK_INV_ITEM_STORE_BU"
+                "fk_item_store_bu"
         );
         ensureForeignKeyConstraint(
-                "INV_ITEM_WAREHOUSE",
-                "BG_ID",
+                "item_warehouse",
+                "bg_id",
                 "ADMIN_BG",
                 "ID",
-                "FK_INV_ITEM_WH_BG"
+                "fk_item_wh_bg"
         );
         ensureForeignKeyConstraint(
-                "INV_ITEM_WAREHOUSE",
-                "BU_ID",
+                "item_warehouse",
+                "bu_id",
                 "ADMIN_BU",
                 "ID",
-                "FK_INV_ITEM_WH_BU"
+                "fk_item_wh_bu"
         );
-        ensureWarehouseStoreColumnIsVarchar();
         ensureForeignKeyConstraint(
-                "INV_ITEM_ATTRIBUTE",
-                "BG_ID",
+                "item_attribute",
+                "bg_id",
                 "ADMIN_BG",
                 "ID",
-                "FK_INV_ITEM_ATTR_BG"
+                "fk_item_attr_bg"
         );
         ensureForeignKeyConstraint(
-                "INV_ITEM_ATTRIBUTE",
-                "BU_ID",
+                "item_attribute",
+                "bu_id",
                 "ADMIN_BU",
                 "ID",
-                "FK_INV_ITEM_ATTR_BU"
+                "fk_item_attr_bu"
         );
         ensureForeignKeyConstraint(
                 "INV_ITEM",
@@ -290,109 +289,80 @@ public class AfmDatabaseConstraintInitializer implements ApplicationRunner {
         ensureForeignKeyConstraint(
                 "INV_ITEM",
                 "CATEGORY_ID",
-                "INV_ITEM_CATEGORY",
-                "ID",
+                "item_category",
+                "id",
                 "FK_INV_ITEM_CAT"
         );
         ensureForeignKeyConstraint(
                 "INV_ITEM",
                 "BRAND_ID",
-                "INV_ITEM_BRAND",
-                "ID",
+                "item_brand",
+                "id",
                 "FK_INV_ITEM_BRAND"
         );
         ensureForeignKeyConstraint(
                 "INV_ITEM",
                 "UOM_ID",
-                "asset_uom",
+                "item_uom",
                 "id",
                 "FK_INV_ITEM_UOM"
         );
         ensureItemStoreColumnIsVarchar();
         ensureForeignKeyConstraint(
-                "INV_ITEM_ATTRIBUTE_DTLS",
-                "BG_ID",
+                "item_warehs_empl_map",
+                "bg_id",
                 "ADMIN_BG",
                 "ID",
-                "FK_INV_ITEM_ATTR_DTLS_BG"
+                "fk_item_wh_emp_bg"
         );
         ensureForeignKeyConstraint(
-                "INV_ITEM_ATTRIBUTE_DTLS",
-                "BU_ID",
+                "item_warehs_empl_map",
+                "bu_id",
                 "ADMIN_BU",
                 "ID",
-                "FK_INV_ITEM_ATTR_DTLS_BU"
+                "fk_item_wh_emp_bu"
         );
         ensureForeignKeyConstraint(
-                "INV_ITEM_ATTRIBUTE_DTLS",
-                "ITEM_ID",
-                "INV_ITEM",
-                "ID",
-                "FK_INV_ITEM_ATTR_DTLS_ITEM"
+                "item_warehs_empl_map",
+                "warehouse_id",
+                "item_warehouse",
+                "id",
+                "fk_item_wh_emp_wh"
         );
         ensureForeignKeyConstraint(
-                "INV_ITEM_ATTRIBUTE_DTLS",
-                "ATTRIBUTE_ID",
-                "INV_ITEM_ATTRIBUTE",
-                "ID",
-                "FK_INV_ITEM_ATTR_DTLS_ATTR"
-        );
-        ensureForeignKeyConstraint(
-                "INV_ITEM_WAREHS_EMPL_MAP",
-                "BG_ID",
-                "ADMIN_BG",
-                "ID",
-                "FK_INV_WH_EMP_BG"
-        );
-        ensureForeignKeyConstraint(
-                "INV_ITEM_WAREHS_EMPL_MAP",
-                "BU_ID",
-                "ADMIN_BU",
-                "ID",
-                "FK_INV_WH_EMP_BU"
-        );
-        ensureForeignKeyConstraint(
-                "INV_ITEM_WAREHS_EMPL_MAP",
-                "WAREHOUSE_ID",
-                "INV_ITEM_WAREHOUSE",
-                "ID",
-                "FK_INV_WH_EMP_WH"
-        );
-        ensureWarehouseEmployeeColumnIsBigint();
-        ensureForeignKeyConstraint(
-                "INV_ITEM_WAREHS_EMPL_MAP",
-                "EMPLOYEE_ID",
+                "item_warehs_empl_map",
+                "employee_id",
                 "hr_employee",
                 "id",
-                "FK_INV_WH_EMP_EMP"
+                "fk_item_wh_emp_emp"
         );
         ensureForeignKeyConstraint(
-                "INV_ITEM_STORE_EMPL_MAP",
-                "BG_ID",
+                "item_store_empl_map",
+                "bg_id",
                 "ADMIN_BG",
                 "ID",
-                "FK_INV_STR_EMP_BG"
+                "fk_item_str_emp_bg"
         );
         ensureForeignKeyConstraint(
-                "INV_ITEM_STORE_EMPL_MAP",
-                "BU_ID",
+                "item_store_empl_map",
+                "bu_id",
                 "ADMIN_BU",
                 "ID",
-                "FK_INV_STR_EMP_BU"
+                "fk_item_str_emp_bu"
         );
         ensureForeignKeyConstraint(
-                "INV_ITEM_STORE_EMPL_MAP",
-                "STORE_ID",
-                "INV_ITEM_STORE",
-                "ID",
-                "FK_INV_STR_EMP_STR"
+                "item_store_empl_map",
+                "store_id",
+                "item_store",
+                "id",
+                "fk_item_str_emp_str"
         );
         ensureForeignKeyConstraint(
-                "INV_ITEM_STORE_EMPL_MAP",
-                "EMPLOYEE_ID",
+                "item_store_empl_map",
+                "employee_id",
                 "hr_employee",
                 "id",
-                "FK_INV_STR_EMP_EMP"
+                "fk_item_str_emp_emp"
         );
     }
 
@@ -433,31 +403,6 @@ public class AfmDatabaseConstraintInitializer implements ApplicationRunner {
         }
     }
 
-    private void ensureWarehouseStoreColumnIsVarchar() {
-        try {
-            Integer existingCount = jdbcTemplate.queryForObject(
-                    "SELECT COUNT(*) FROM information_schema.TABLE_CONSTRAINTS " +
-                    "WHERE TABLE_SCHEMA = DATABASE() " +
-                    "  AND TABLE_NAME = 'INV_ITEM_WAREHOUSE' " +
-                    "  AND CONSTRAINT_NAME = 'FK_INV_ITEM_WH_STORE'",
-                    Integer.class
-            );
-            if (existingCount != null && existingCount > 0) {
-                jdbcTemplate.execute("ALTER TABLE INV_ITEM_WAREHOUSE DROP FOREIGN KEY FK_INV_ITEM_WH_STORE");
-                log.info("Dropped FK constraint FK_INV_ITEM_WH_STORE on INV_ITEM_WAREHOUSE.STORE_ID");
-            }
-        } catch (Exception ex) {
-            log.warn("Could not check/drop FK constraint FK_INV_ITEM_WH_STORE: {}", ex.getMessage());
-        }
-
-        try {
-            jdbcTemplate.execute("ALTER TABLE INV_ITEM_WAREHOUSE MODIFY COLUMN STORE_ID VARCHAR(500) NULL");
-            log.info("Ensured INV_ITEM_WAREHOUSE.STORE_ID is VARCHAR(500)");
-        } catch (Exception ex) {
-            log.warn("Could not alter INV_ITEM_WAREHOUSE.STORE_ID to VARCHAR(500): {}", ex.getMessage());
-        }
-    }
-
     private void ensureItemStoreColumnIsVarchar() {
         try {
             Integer existingCount = jdbcTemplate.queryForObject(
@@ -480,15 +425,6 @@ public class AfmDatabaseConstraintInitializer implements ApplicationRunner {
             log.info("Ensured INV_ITEM.STORE_ID is VARCHAR(500)");
         } catch (Exception ex) {
             log.warn("Could not alter INV_ITEM.STORE_ID to VARCHAR(500): {}", ex.getMessage());
-        }
-    }
-
-    private void ensureWarehouseEmployeeColumnIsBigint() {
-        try {
-            jdbcTemplate.execute("ALTER TABLE INV_ITEM_WAREHS_EMPL_MAP MODIFY COLUMN EMPLOYEE_ID BIGINT(20) NOT NULL");
-            log.info("Ensured INV_ITEM_WAREHS_EMPL_MAP.EMPLOYEE_ID is BIGINT(20)");
-        } catch (Exception ex) {
-            log.warn("Could not alter INV_ITEM_WAREHS_EMPL_MAP.EMPLOYEE_ID to BIGINT(20): {}", ex.getMessage());
         }
     }
 }

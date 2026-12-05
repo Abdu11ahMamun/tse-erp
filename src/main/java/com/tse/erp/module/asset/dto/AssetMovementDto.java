@@ -55,6 +55,7 @@ public class AssetMovementDto {
 
     private String remarks;
     private String assetApprovalStatus;
+    private String assetMovementApvStatus;
 
     // Audit & Status
     private Integer status;

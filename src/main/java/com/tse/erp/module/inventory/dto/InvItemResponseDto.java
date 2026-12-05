@@ -59,7 +59,5 @@ public class InvItemResponseDto {
     private String updatedEmpName;
     private LocalDateTime updatedDatetime;
     private String updatedApp;
-
-    private List<InvItemAttributeDtlsDto> attributeDetails;
 }
 

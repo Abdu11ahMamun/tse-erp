@@ -9,8 +9,10 @@ import com.tse.erp.module.admin.entity.BusinessUnit;
 import com.tse.erp.module.admin.repository.BusinessGroupRepository;
 import com.tse.erp.module.admin.repository.BusinessUnitRepository;
 import com.tse.erp.module.asset.dto.AssetMovementDto;
+import com.tse.erp.module.asset.entity.AssetAllocationHistory;
 import com.tse.erp.module.asset.entity.AssetBookRegister;
 import com.tse.erp.module.asset.entity.AssetMovement;
+import com.tse.erp.module.asset.repository.AssetAllocationHistoryRepository;
 import com.tse.erp.module.asset.repository.AssetBookRegisterRepository;
 import com.tse.erp.module.asset.repository.AssetItemRepository;
 import com.tse.erp.module.asset.repository.AssetLocationRepository;
@@ -19,14 +21,16 @@ import com.tse.erp.module.asset.service.AssetMovementService;
 import com.tse.erp.module.hr.entity.Department;
 import com.tse.erp.module.hr.repository.DepartmentRepository;
 import com.tse.erp.module.hr.repository.EmployeeRepository;
-import com.tse.erp.module.inventory.repository.InvItemStoreRepository;
+import com.tse.erp.module.item.repository.ItemStoreRepository;
 import com.tse.erp.module.item.repository.ItemMasterRepository;
 import com.tse.erp.security.CurrentUser;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 
 @Service
@@ -37,12 +41,13 @@ public class AssetMovementServiceImpl implements AssetMovementService {
     private final BusinessGroupRepository businessGroupRepository;
     private final BusinessUnitRepository businessUnitRepository;
     private final AssetBookRegisterRepository assetBookRegisterRepository;
+    private final AssetAllocationHistoryRepository assetAllocationHistoryRepository;
     private final ItemMasterRepository itemMasterRepository;
     private final AssetItemRepository assetItemRepository;
     private final EmployeeRepository employeeRepository;
     private final DepartmentRepository departmentRepository;
     private final AssetLocationRepository assetLocationRepository;
-    private final InvItemStoreRepository invItemStoreRepository;
+    private final ItemStoreRepository itemStoreRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -65,6 +70,7 @@ public class AssetMovementServiceImpl implements AssetMovementService {
         AssetMovement entity = new AssetMovement();
         validateAndApply(entity, dto);
         entity.setId(null);
+        entity.setAssetMovementApvStatus("Draft");
         if (entity.getStatus() == null) {
             entity.setStatus(1);
         }
@@ -81,7 +87,17 @@ public class AssetMovementServiceImpl implements AssetMovementService {
     @Transactional
     public AssetMovementDto updateAssetMovement(Long id, AssetMovementDto dto) {
         AssetMovement existing = findEntity(id);
+        String currentApvStatus = existing.getAssetMovementApvStatus();
+        if ("Approved".equalsIgnoreCase(currentApvStatus)) {
+            throw new BadRequestException("Approved Asset Movement cannot be edited.");
+        }
+        boolean isDraft = currentApvStatus == null
+                || currentApvStatus.isBlank()
+                || "Draft".equalsIgnoreCase(currentApvStatus.trim());
         validateAndApply(existing, dto);
+        if (isDraft) {
+            existing.setAssetMovementApvStatus("Draft");
+        }
         applyUpdateAudit(existing);
         return toDto(repository.saveAndFlush(existing));
     }
@@ -93,6 +109,73 @@ public class AssetMovementServiceImpl implements AssetMovementService {
         entity.setStatus(StatusUtil.validate(status));
         applyUpdateAudit(entity);
         return toDto(repository.saveAndFlush(entity));
+    }
+
+    @Override
+    @Transactional
+    public AssetMovementDto approveAssetMovement(Long id) {
+        AssetMovement entity = findEntity(id);
+        if ("Approved".equalsIgnoreCase(entity.getAssetMovementApvStatus())) {
+            throw new BadRequestException("Asset Movement is already approved.");
+        }
+
+        entity.setAssetMovementApvStatus("Approved");
+        applyUpdateAudit(entity);
+        AssetMovement saved = repository.saveAndFlush(entity);
+
+        LocalDate movementDate = saved.getMAllocationDate() != null
+                ? saved.getMAllocationDate()
+                : LocalDate.now();
+
+        if (saved.getAssetBookId() != null) {
+            List<AssetAllocationHistory> existingHistories =
+                    assetAllocationHistoryRepository.findByAssetBookIdOrderByFromDateDescIdDesc(saved.getAssetBookId());
+            if (!existingHistories.isEmpty()) {
+                AssetAllocationHistory lastHistory = existingHistories.get(0);
+                lastHistory.setToDate(movementDate);
+                lastHistory.setDuration(calculateDuration(lastHistory.getFromDate(), movementDate));
+                lastHistory.setStatus(0);
+                lastHistory.setUpdatedDatetime(LocalDateTime.now());
+                lastHistory.setUpdatedApp(AppConstants.APP_NAME);
+                CurrentUser.get().ifPresent(u -> {
+                    lastHistory.setUpdatedUserId(u.userId());
+                    lastHistory.setUpdatedEmpId(u.empId());
+                });
+                assetAllocationHistoryRepository.saveAndFlush(lastHistory);
+            }
+        }
+
+        AssetAllocationHistory newHistory = AssetAllocationHistory.builder()
+                .bgId(saved.getBgId())
+                .buId(saved.getBuId())
+                .assetBookId(saved.getAssetBookId())
+                .allocationType(saved.getMAllocationType())
+                .allocationRefId(saved.getMAllocationRefId())
+                .usagesStatus(saved.getMUsageStatus())
+                .assetCondition(saved.getMAssetCondition())
+                .fromDate(movementDate)
+                .toDate(null)
+                .duration(calculateDuration(movementDate, null))
+                .assetStatus(saved.getMAssetStatus())
+                .build();
+        newHistory.setStatus(1);
+        newHistory.setCreatedDatetime(LocalDateTime.now());
+        newHistory.setCreatedApp(AppConstants.APP_NAME);
+        CurrentUser.get().ifPresent(u -> {
+            newHistory.setCreatedUserId(u.userId());
+            newHistory.setCreatedEmpId(u.empId());
+        });
+        assetAllocationHistoryRepository.saveAndFlush(newHistory);
+
+        return toDto(saved);
+    }
+
+    private String calculateDuration(LocalDate fromDate, LocalDate toDate) {
+        if (fromDate == null) return null;
+        LocalDate endDate = toDate != null ? toDate : LocalDate.now();
+        long days = ChronoUnit.DAYS.between(fromDate, endDate);
+        if (days < 0) days = 0;
+        return days == 1 ? "1 Day" : days + " Days";
     }
 
     @Override
@@ -181,13 +264,21 @@ public class AssetMovementServiceImpl implements AssetMovementService {
                     : "Draft";
         }
         target.setAssetApprovalStatus(approvalStatus);
+
+        String movementApvStatus = ValidationUtil.optionalText(d.getAssetMovementApvStatus(), "Asset movement approval status", 50);
+        if (movementApvStatus == null) {
+            movementApvStatus = target.getAssetMovementApvStatus() != null && !target.getAssetMovementApvStatus().isBlank()
+                    ? target.getAssetMovementApvStatus()
+                    : "Draft";
+        }
+        target.setAssetMovementApvStatus(movementApvStatus);
     }
 
     private void validateAllocationRef(String allocType, Long refId, String prefix) {
         if (refId == null) return;
         String type = allocType != null ? allocType.trim().toLowerCase() : "";
         if (type.contains("store")) {
-            if (invItemStoreRepository != null && !invItemStoreRepository.existsById(refId)) {
+            if (itemStoreRepository != null && !itemStoreRepository.existsById(refId)) {
                 throw new ResourceNotFoundException(prefix + " Allocation Store not found with id: " + refId);
             }
         } else if (type.contains("location")) {
@@ -209,8 +300,8 @@ public class AssetMovementServiceImpl implements AssetMovementService {
         if (refId == null) return "";
         String type = allocType != null ? allocType.trim().toLowerCase() : "";
         if (type.contains("store")) {
-            return invItemStoreRepository != null
-                    ? invItemStoreRepository.findById(refId)
+            return itemStoreRepository != null
+                    ? itemStoreRepository.findById(refId)
                             .map(store -> (store.getStoreCode() != null && !store.getStoreCode().trim().isEmpty())
                                     ? store.getStoreCode().trim() + " - " + store.getStoreName()
                                     : store.getStoreName())
@@ -282,6 +373,7 @@ public class AssetMovementServiceImpl implements AssetMovementService {
                 .mAllocationDate(e.getMAllocationDate())
                 .remarks(e.getRemarks())
                 .assetApprovalStatus(e.getAssetApprovalStatus())
+                .assetMovementApvStatus(e.getAssetMovementApvStatus())
                 .status(e.getStatus())
                 .createdUserId(e.getCreatedUserId())
                 .createdEmpId(e.getCreatedEmpId())

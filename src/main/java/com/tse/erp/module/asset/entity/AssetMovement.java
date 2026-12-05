@@ -37,7 +37,7 @@ public class AssetMovement extends BaseEntity {
     @Column(name = "p_allocation_type", length = 50)
     private String pAllocationType;
 
-    // fk; table: hr_employee or asset_location or (hr_dept, hr_dept_group)
+    // fk; table: hr_employee or asset_location or (hr_dept, hr_dept_group) or item_store
     @Column(name = "p_allocation_ref_id")
     private Long pAllocationRefId;
 
@@ -56,7 +56,7 @@ public class AssetMovement extends BaseEntity {
     @Column(name = "m_allocation_type", length = 50)
     private String mAllocationType;
 
-    // fk; table: hr_employee or asset_location or (hr_dept, hr_dept_group)
+    // fk; table: hr_employee or asset_location or (hr_dept, hr_dept_group) or item_store
     @Column(name = "m_allocation_ref_id")
     private Long mAllocationRefId;
 
@@ -77,4 +77,8 @@ public class AssetMovement extends BaseEntity {
 
     @Column(name = "asset_approval_status", length = 50)
     private String assetApprovalStatus;
+
+    @Builder.Default
+    @Column(name = "asset_movement_apv_status", length = 50)
+    private String assetMovementApvStatus = "Draft";
 }

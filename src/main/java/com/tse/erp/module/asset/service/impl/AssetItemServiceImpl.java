@@ -11,13 +11,13 @@ import com.tse.erp.module.admin.repository.BusinessUnitRepository;
 import com.tse.erp.module.asset.entity.AssetGroup;
 import com.tse.erp.module.asset.entity.AssetItem;
 import com.tse.erp.module.asset.entity.AssetItemSet;
-import com.tse.erp.module.asset.entity.AssetUom;
+import com.tse.erp.module.item.entity.ItemUom;
 import com.tse.erp.module.asset.entity.DepriCategory;
 import com.tse.erp.module.asset.repository.AssetGroupRepository;
 import com.tse.erp.module.asset.repository.AssetItemRepository;
 import com.tse.erp.module.asset.repository.AssetItemSetRepository;
 import com.tse.erp.module.asset.repository.AssetItemSpecRepository;
-import com.tse.erp.module.asset.repository.AssetUomRepository;
+import com.tse.erp.module.item.repository.ItemUomRepository;
 import com.tse.erp.module.asset.repository.DepriCategoryRepository;
 import com.tse.erp.module.asset.service.AssetItemService;
 import lombok.RequiredArgsConstructor;
@@ -38,7 +38,7 @@ public class AssetItemServiceImpl implements AssetItemService {
     private final BusinessUnitRepository businessUnitRepository;
     private final AssetGroupRepository assetGroupRepository;
     private final DepriCategoryRepository depriCategoryRepository;
-    private final AssetUomRepository assetUomRepository;
+    private final ItemUomRepository itemUomRepository;
 
     @Override
     public List<AssetItem> getAllAssetItems(Long buId) {
@@ -409,7 +409,7 @@ public class AssetItemServiceImpl implements AssetItemService {
             return;
         }
 
-        AssetUom uom = assetUomRepository.findById(uomId)
+        ItemUom uom = itemUomRepository.findById(uomId)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         "UOM not found with id: " + uomId));
 

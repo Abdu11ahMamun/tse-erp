@@ -33,7 +33,7 @@ public class ItemMaster extends BaseEntity {
     @Column(name = "item_code", length = 50)
     private String itemCode;
 
-    // fk; table: asset_uom
+    // fk; table: item_uom
     @Column(name = "uom_id")
     private Long uomId;
 
@@ -114,15 +114,15 @@ public class ItemMaster extends BaseEntity {
     @Column(name = "is_barch_tracking", columnDefinition = "TINYINT DEFAULT 0")
     private Integer isBarchTracking;
 
-    // fk; table: inv_item_category
+    // fk; table: item_category
     @Column(name = "item_category_id")
     private Long itemCategoryId;
 
-    // fk; table: inv_item_store (comma-separated store IDs for multiselect)
+    // fk; table: item_store (comma-separated store IDs for multiselect)
     @Column(name = "item_store_id", length = 500)
     private String itemStoreId;
 
-    // fk; table: inv_item_warehouse (comma-separated warehouse IDs for multiselect)
+    // fk; table: item_warehouse (comma-separated warehouse IDs for multiselect)
     @Column(name = "item_warehouse_id", length = 500)
     private String itemWarehouseId;
 }

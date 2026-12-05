@@ -80,4 +80,6 @@ public class ItemMasterResponseDto {
 
     private java.util.List<ItemSpecicationMapDto> itemSpecifications;
     private java.util.List<ItemMasterSetDto> itemSets;
+    private java.util.List<ItemMasterAttributeRateDto> itemAttributeRates;
+    private java.util.List<ItemMasterSalesRateDto> itemSalesRates;
 }

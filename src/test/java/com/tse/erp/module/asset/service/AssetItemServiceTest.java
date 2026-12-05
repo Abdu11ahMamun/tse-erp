@@ -7,13 +7,13 @@ import com.tse.erp.module.admin.repository.BusinessGroupRepository;
 import com.tse.erp.module.admin.repository.BusinessUnitRepository;
 import com.tse.erp.module.asset.entity.AssetGroup;
 import com.tse.erp.module.asset.entity.AssetItem;
-import com.tse.erp.module.asset.entity.AssetUom;
+import com.tse.erp.module.item.entity.ItemUom;
 import com.tse.erp.module.asset.entity.DepriCategory;
 import com.tse.erp.module.asset.repository.AssetGroupRepository;
 import com.tse.erp.module.asset.repository.AssetItemRepository;
 import com.tse.erp.module.asset.repository.AssetItemSetRepository;
 import com.tse.erp.module.asset.repository.AssetItemSpecRepository;
-import com.tse.erp.module.asset.repository.AssetUomRepository;
+import com.tse.erp.module.item.repository.ItemUomRepository;
 import com.tse.erp.module.asset.repository.DepriCategoryRepository;
 import com.tse.erp.module.asset.service.impl.AssetItemServiceImpl;
 import org.junit.jupiter.api.BeforeEach;
@@ -49,7 +49,7 @@ class AssetItemServiceTest {
     @Mock
     private DepriCategoryRepository depriCategoryRepository;
     @Mock
-    private AssetUomRepository assetUomRepository;
+    private ItemUomRepository itemUomRepository;
 
     @InjectMocks
     private AssetItemServiceImpl assetItemService;
@@ -58,7 +58,7 @@ class AssetItemServiceTest {
     private BusinessUnit bu;
     private AssetGroup group;
     private DepriCategory category;
-    private AssetUom uom;
+    private ItemUom uom;
 
     @BeforeEach
     void setUp() {
@@ -68,7 +68,7 @@ class AssetItemServiceTest {
         group.setStatus(1);
         category = DepriCategory.builder().id(200L).buId(10L).build();
         category.setStatus(1);
-        uom = AssetUom.builder().id(300L).buId(10L).build();
+        uom = ItemUom.builder().id(300L).buId(10L).build();
         uom.setStatus(1);
     }
 
@@ -77,7 +77,7 @@ class AssetItemServiceTest {
         when(businessUnitRepository.findById(10L)).thenReturn(Optional.of(bu));
         when(assetGroupRepository.findById(100L)).thenReturn(Optional.of(group));
         when(depriCategoryRepository.findById(200L)).thenReturn(Optional.of(category));
-        when(assetUomRepository.findById(300L)).thenReturn(Optional.of(uom));
+        when(itemUomRepository.findById(300L)).thenReturn(Optional.of(uom));
     }
 
     @Test
@@ -404,7 +404,7 @@ class AssetItemServiceTest {
         when(businessGroupRepository.findById(1L)).thenReturn(Optional.of(bg));
         when(businessUnitRepository.findById(10L)).thenReturn(Optional.of(bu));
         when(assetGroupRepository.findById(100L)).thenReturn(Optional.of(group));
-        when(assetUomRepository.findById(300L)).thenReturn(Optional.of(uom));
+        when(itemUomRepository.findById(300L)).thenReturn(Optional.of(uom));
         when(assetItemRepository.findByItemGroupIdAndItemNameIgnoreCase(100L, "Printer"))
                 .thenReturn(Collections.emptyList());
         when(assetItemRepository.save(any(AssetItem.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -433,7 +433,7 @@ class AssetItemServiceTest {
         when(businessGroupRepository.findById(1L)).thenReturn(Optional.of(bg));
         when(businessUnitRepository.findById(10L)).thenReturn(Optional.of(bu));
         when(assetGroupRepository.findById(100L)).thenReturn(Optional.of(group));
-        when(assetUomRepository.findById(300L)).thenReturn(Optional.of(uom));
+        when(itemUomRepository.findById(300L)).thenReturn(Optional.of(uom));
 
         AssetItem existing = AssetItem.builder()
                 .id(80L)
