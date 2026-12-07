@@ -15,6 +15,7 @@ public interface ItemMasterService {
             Integer isSalesItem,
             Integer isImportItem,
             Integer isSetItem,
+            Long itemStoreId,
             Integer status);
 
     ItemMasterResponseDto getItemMasterById(Long id);

@@ -27,9 +27,10 @@ public class ItemMasterController {
             @RequestParam(required = false) Integer isSalesItem,
             @RequestParam(required = false) Integer isImportItem,
             @RequestParam(required = false) Integer isSetItem,
+            @RequestParam(required = false) Long itemStoreId,
             @RequestParam(required = false) Integer status) {
         return ResponseEntity.ok(itemMasterService.getAllItemMasters(
-                bgId, buId, itemName, isAssetItem, isSalesItem, isImportItem, isSetItem, status));
+                bgId, buId, itemName, isAssetItem, isSalesItem, isImportItem, isSetItem, itemStoreId, status));
     }
 
     @GetMapping("/{id}")

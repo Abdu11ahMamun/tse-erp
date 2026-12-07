@@ -1,0 +1,23 @@
+package com.tse.erp.module.purchase.dto;
+
+import lombok.*;
+
+import java.time.LocalDate;
+
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
+public class PurchaseReqRequestDto {
+
+    private Long bgId;
+    private Long buId;
+    private LocalDate prDate;
+    private String prNo;
+    private Long prBy;
+    private Long itemStoreId;
+    private String remarks;
+    private Integer status;
+    private java.util.List<PurchaseReqDtlsDto> items;
+}

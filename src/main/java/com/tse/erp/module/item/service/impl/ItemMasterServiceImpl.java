@@ -90,12 +90,27 @@ public class ItemMasterServiceImpl implements ItemMasterService {
             Integer isSalesItem,
             Integer isImportItem,
             Integer isSetItem,
+            Long itemStoreId,
             Integer status) {
+        String targetStoreId = itemStoreId != null ? String.valueOf(itemStoreId) : null;
         return itemMasterRepository.searchItemMasters(
                 bgId, buId, itemName, isAssetItem, isSalesItem, isImportItem, isSetItem, status)
                 .stream()
+                .filter(m -> targetStoreId == null || hasStoreId(m.getItemStoreId(), targetStoreId))
                 .map(this::toResponse)
                 .toList();
+    }
+
+    private boolean hasStoreId(String csvStoreIds, String targetStoreId) {
+        if (csvStoreIds == null || csvStoreIds.isBlank()) {
+            return false;
+        }
+        for (String token : csvStoreIds.split(",")) {
+            if (targetStoreId.equals(token.trim())) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override
@@ -114,7 +129,8 @@ public class ItemMasterServiceImpl implements ItemMasterService {
         if (request.getUomId() == null) {
             throw new BadRequestException("Item Unit is required");
         }
-        if (request.getAssetOwnerId() == null) {
+        int isAssetReq = request.getIsAssetItem() != null ? request.getIsAssetItem() : 0;
+        if (isAssetReq == 1 && request.getAssetOwnerId() == null) {
             throw new BadRequestException("Asset Owner is required");
         }
         String itemName = request.getItemName().trim();
@@ -152,7 +168,10 @@ public class ItemMasterServiceImpl implements ItemMasterService {
                 ? request.getGuaranteeCriteria().trim()
                 : null;
         String cleanStoreIds = cleanCommaIds(request.getItemStoreId());
-        String cleanWarehouseIds = cleanStoreIds != null ? cleanCommaIds(request.getItemWarehouseId()) : null;
+        if (cleanStoreIds == null) {
+            throw new BadRequestException("Item Store is required");
+        }
+        String cleanWarehouseIds = cleanCommaIds(request.getItemWarehouseId());
 
         ItemMaster entity = ItemMaster.builder()
                 .bgId(request.getBgId())
@@ -176,7 +195,7 @@ public class ItemMasterServiceImpl implements ItemMasterService {
                 .depreciationRate(isAsset == 1 ? request.getDepreciationRate() : null)
                 .depreciationFrequency(isAsset == 1 ? request.getDepreciationFrequency() : null)
                 .assetNature(isAsset == 1 ? request.getAssetNature() : null)
-                .assetOwnerId(request.getAssetOwnerId())
+                .assetOwnerId(isAsset == 1 ? request.getAssetOwnerId() : null)
                 .hsCode(isImport == 1 ? request.getHsCode() : null)
                 .vatRatePer(isImport == 1 ? request.getVatRatePer() : null)
                 .customDutyRatePer(isImport == 1 ? request.getCustomDutyRatePer() : null)
@@ -220,7 +239,8 @@ public class ItemMasterServiceImpl implements ItemMasterService {
         if (request.getUomId() == null) {
             throw new BadRequestException("Item Unit is required");
         }
-        if (request.getAssetOwnerId() == null) {
+        int isAssetReq = request.getIsAssetItem() != null ? request.getIsAssetItem() : 0;
+        if (isAssetReq == 1 && request.getAssetOwnerId() == null) {
             throw new BadRequestException("Asset Owner is required");
         }
         String itemName = request.getItemName().trim();
@@ -260,7 +280,10 @@ public class ItemMasterServiceImpl implements ItemMasterService {
                 ? request.getGuaranteeCriteria().trim()
                 : null;
         String cleanStoreIds = cleanCommaIds(request.getItemStoreId());
-        String cleanWarehouseIds = cleanStoreIds != null ? cleanCommaIds(request.getItemWarehouseId()) : null;
+        if (cleanStoreIds == null) {
+            throw new BadRequestException("Item Store is required");
+        }
+        String cleanWarehouseIds = cleanCommaIds(request.getItemWarehouseId());
 
         existing.setBgId(request.getBgId());
         existing.setBuId(request.getBuId());
@@ -283,7 +306,7 @@ public class ItemMasterServiceImpl implements ItemMasterService {
         existing.setDepreciationRate(isAsset == 1 ? request.getDepreciationRate() : null);
         existing.setDepreciationFrequency(isAsset == 1 ? request.getDepreciationFrequency() : null);
         existing.setAssetNature(isAsset == 1 ? request.getAssetNature() : null);
-        existing.setAssetOwnerId(request.getAssetOwnerId());
+        existing.setAssetOwnerId(isAsset == 1 ? request.getAssetOwnerId() : null);
         existing.setHsCode(isImport == 1 ? request.getHsCode() : null);
         existing.setVatRatePer(isImport == 1 ? request.getVatRatePer() : null);
         existing.setCustomDutyRatePer(isImport == 1 ? request.getCustomDutyRatePer() : null);
