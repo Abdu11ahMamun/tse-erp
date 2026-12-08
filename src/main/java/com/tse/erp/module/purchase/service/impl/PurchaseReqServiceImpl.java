@@ -28,6 +28,7 @@ import com.tse.erp.module.purchase.dto.PurchaseReqSpecDtlsDto;
 import com.tse.erp.module.purchase.entity.PurchaseReq;
 import com.tse.erp.module.purchase.entity.PurchaseReqDtls;
 import com.tse.erp.module.purchase.entity.PurchaseReqSpecDtls;
+import com.tse.erp.module.purchase.repository.PurchaseOrderDtlsRepository;
 import com.tse.erp.module.purchase.repository.PurchaseReqDtlsRepository;
 import com.tse.erp.module.purchase.repository.PurchaseReqRepository;
 import com.tse.erp.module.purchase.repository.PurchaseReqSpecDtlsRepository;
@@ -36,6 +37,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -48,6 +50,7 @@ public class PurchaseReqServiceImpl implements PurchaseReqService {
 
     private final PurchaseReqRepository purchaseReqRepository;
     private final PurchaseReqDtlsRepository purchaseReqDtlsRepository;
+    private final PurchaseOrderDtlsRepository purchaseOrderDtlsRepository;
     private final PurchaseReqSpecDtlsRepository purchaseReqSpecDtlsRepository;
     private final BusinessGroupRepository businessGroupRepository;
     private final BusinessUnitRepository businessUnitRepository;
@@ -472,6 +475,14 @@ public class PurchaseReqServiceImpl implements PurchaseReqService {
                         .build();
             }).collect(Collectors.toList());
 
+            BigDecimal reqQty = d.getQty() != null ? d.getQty() : BigDecimal.ZERO;
+            BigDecimal orderedQty = purchaseOrderDtlsRepository.sumOrderedQtyByPurchaseReqDtlsId(d.getId());
+            if (orderedQty == null) orderedQty = BigDecimal.ZERO;
+            BigDecimal remainingQty = reqQty.subtract(orderedQty);
+            if (remainingQty.compareTo(BigDecimal.ZERO) < 0) {
+                remainingQty = BigDecimal.ZERO;
+            }
+
             result.add(PurchaseReqDtlsDto.builder()
                     .id(d.getId())
                     .purchaseReqId(d.getPurchaseReqId())
@@ -481,6 +492,8 @@ public class PurchaseReqServiceImpl implements PurchaseReqService {
                     .itemUomId(d.getItemUomId())
                     .itemUomName(uomName)
                     .qty(d.getQty())
+                    .orderedQty(orderedQty)
+                    .remainingQty(remainingQty)
                     .priority(d.getPriority())
                     .status(d.getStatus())
                     .specDtls(specDtos)

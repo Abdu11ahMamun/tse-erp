@@ -20,6 +20,8 @@ public class PurchaseReqDtlsDto {
     private Long itemUomId;
     private String itemUomName;
     private BigDecimal qty;
+    private BigDecimal orderedQty;
+    private BigDecimal remainingQty;
     private String priority;
     private Integer status;
     private List<PurchaseReqSpecDtlsDto> specDtls;
