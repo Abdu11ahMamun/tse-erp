@@ -37,6 +37,8 @@ public class PurchaseOrderRequestDto {
     private BigDecimal othersAmount;
     private BigDecimal netAmount;
     private String remarks;
+    private String poApprovalStatus;
     private Integer status;
     private List<PurchaseOrderDtlsDto> items;
+    private List<PurchaseOrderTermsCondMapDto> termsConditions;
 }

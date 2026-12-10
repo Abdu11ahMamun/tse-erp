@@ -21,6 +21,8 @@ public interface PurchaseReqService {
 
     void deletePurchaseReq(Long id);
 
+    PurchaseReqResponseDto approvePurchaseReq(Long id);
+
     PurchaseReqResponseDto addPurchaseReqItem(Long purchaseReqId, PurchaseReqDtlsDto itemDto);
 
     PurchaseReqResponseDto updatePurchaseReqItem(Long purchaseReqId, Long dtlsId, PurchaseReqDtlsDto itemDto);

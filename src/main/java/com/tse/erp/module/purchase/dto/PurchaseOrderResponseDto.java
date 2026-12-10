@@ -45,6 +45,7 @@ public class PurchaseOrderResponseDto {
     private BigDecimal othersAmount;
     private BigDecimal netAmount;
     private String remarks;
+    private String poApprovalStatus;
     private Integer status;
 
     // Audit Info
@@ -63,4 +64,5 @@ public class PurchaseOrderResponseDto {
     private String updatedApp;
 
     private List<PurchaseOrderDtlsDto> items;
+    private List<PurchaseOrderTermsCondMapDto> termsConditions;
 }

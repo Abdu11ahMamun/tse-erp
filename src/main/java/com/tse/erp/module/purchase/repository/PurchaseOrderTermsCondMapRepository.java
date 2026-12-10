@@ -5,6 +5,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
+import java.util.Optional;
 
 @Repository
 public interface PurchaseOrderTermsCondMapRepository extends JpaRepository<PurchaseOrderTermsCondMap, Long> {
@@ -12,4 +13,9 @@ public interface PurchaseOrderTermsCondMapRepository extends JpaRepository<Purch
     List<PurchaseOrderTermsCondMap> findByPurchaseOrderIdOrderBySlNoAscIdAsc(Long purchaseOrderId);
 
     void deleteByPurchaseOrderId(Long purchaseOrderId);
+
+    boolean existsByPurchaseOrderIdAndTermConditionCodeIgnoreCase(Long purchaseOrderId, String termConditionCode);
+
+    Optional<PurchaseOrderTermsCondMap> findByPurchaseOrderIdAndTermConditionCodeIgnoreCase(
+            Long purchaseOrderId, String termConditionCode);
 }

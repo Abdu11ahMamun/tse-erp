@@ -97,4 +97,8 @@ public class PurchaseOrder extends BaseEntity {
 
     @Column(name = "remarks", length = 1000)
     private String remarks;
+
+    @Builder.Default
+    @Column(name = "po_approval_status", length = 50, nullable = false, columnDefinition = "VARCHAR(50) DEFAULT 'Draft'")
+    private String poApprovalStatus = "Draft";
 }

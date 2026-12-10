@@ -14,6 +14,7 @@ public class PurchaseOrderDtlsDto {
 
     private Long id;
     private Long purchaseOrderId;
+    private Long purchaseReqId;
     private Long purchaseReqDtlsId;
     private String purchaseReqNo;
     private Long itemId;
@@ -22,6 +23,8 @@ public class PurchaseOrderDtlsDto {
     private Long itemUomId;
     private String itemUomName;
     private BigDecimal qty;
+    private BigDecimal receivedQty;
+    private BigDecimal remainingQty;
     private BigDecimal price;
     private BigDecimal totalPrice;
     private Integer status;

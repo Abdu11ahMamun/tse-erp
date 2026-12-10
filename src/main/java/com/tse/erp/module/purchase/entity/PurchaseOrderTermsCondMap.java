@@ -5,7 +5,13 @@ import jakarta.persistence.*;
 import lombok.*;
 
 @Entity
-@Table(name = "purchase_order_terms_cond_map")
+@Table(
+        name = "purchase_order_terms_cond_map",
+        uniqueConstraints = @UniqueConstraint(
+                name = "uk_po_terms_cond_map_po_code",
+                columnNames = {"purchase_order_id", "term_condition_code"}
+        )
+)
 @Getter
 @Setter
 @NoArgsConstructor

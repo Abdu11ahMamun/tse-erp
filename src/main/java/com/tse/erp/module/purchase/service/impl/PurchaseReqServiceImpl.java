@@ -101,6 +101,14 @@ public class PurchaseReqServiceImpl implements PurchaseReqService {
         if (prDate == null) {
             throw new BadRequestException("Requisition Date is required");
         }
+        if (request.getRequiredDate() != null) {
+            if (request.getRequiredDate().isBefore(prDate)) {
+                throw new BadRequestException("Required Date cannot be earlier than Requisition Date");
+            }
+            if (request.getRequiredDate().isBefore(LocalDate.now())) {
+                throw new BadRequestException("Required Date cannot be earlier than current date");
+            }
+        }
 
         if (request.getPrNo() == null || request.getPrNo().trim().isEmpty()) {
             throw new BadRequestException("Requisition No is required");
@@ -130,14 +138,20 @@ public class PurchaseReqServiceImpl implements PurchaseReqService {
 
         StatusUtil.validate(request.getStatus());
 
+        String prApprovalStatus = (request.getPrApprovalStatus() != null && !request.getPrApprovalStatus().trim().isEmpty())
+                ? request.getPrApprovalStatus().trim()
+                : "Draft";
+
         PurchaseReq entity = PurchaseReq.builder()
                 .bgId(request.getBgId())
                 .buId(request.getBuId())
                 .prDate(prDate)
+                .requiredDate(request.getRequiredDate())
                 .prNo(prNo)
                 .prBy(request.getPrBy())
                 .itemStoreId(request.getItemStoreId())
                 .remarks(remarks)
+                .prApprovalStatus(prApprovalStatus)
                 .build();
 
         entity.setStatus(request.getStatus() != null ? request.getStatus() : 1);
@@ -153,11 +167,20 @@ public class PurchaseReqServiceImpl implements PurchaseReqService {
     @Transactional
     public PurchaseReqResponseDto updatePurchaseReq(Long id, PurchaseReqRequestDto request) {
         PurchaseReq existing = findPurchaseReq(id);
+        assertNotApproved(existing);
         validateParents(request.getBgId(), request.getBuId());
 
         LocalDate prDate = request.getPrDate();
         if (prDate == null) {
             throw new BadRequestException("Requisition Date is required");
+        }
+        if (request.getRequiredDate() != null) {
+            if (request.getRequiredDate().isBefore(prDate)) {
+                throw new BadRequestException("Required Date cannot be earlier than Requisition Date");
+            }
+            if (request.getRequiredDate().isBefore(LocalDate.now())) {
+                throw new BadRequestException("Required Date cannot be earlier than current date");
+            }
         }
 
         if (request.getPrNo() == null || request.getPrNo().trim().isEmpty()) {
@@ -193,10 +216,16 @@ public class PurchaseReqServiceImpl implements PurchaseReqService {
         existing.setBgId(request.getBgId());
         existing.setBuId(request.getBuId());
         existing.setPrDate(prDate);
+        existing.setRequiredDate(request.getRequiredDate());
         existing.setPrNo(prNo);
         existing.setPrBy(request.getPrBy());
         existing.setItemStoreId(request.getItemStoreId());
         existing.setRemarks(remarks);
+        if (request.getPrApprovalStatus() != null && !request.getPrApprovalStatus().trim().isEmpty()) {
+            existing.setPrApprovalStatus(request.getPrApprovalStatus().trim());
+        } else if (existing.getPrApprovalStatus() == null || existing.getPrApprovalStatus().trim().isEmpty()) {
+            existing.setPrApprovalStatus("Draft");
+        }
         if (request.getStatus() != null) {
             existing.setStatus(request.getStatus());
         }
@@ -215,14 +244,35 @@ public class PurchaseReqServiceImpl implements PurchaseReqService {
     @Transactional
     public void deletePurchaseReq(Long id) {
         PurchaseReq existing = findPurchaseReq(id);
+        assertNotApproved(existing);
         deleteItemsAndSpecs(existing.getId());
         purchaseReqRepository.delete(existing);
     }
 
     @Override
     @Transactional
+    public PurchaseReqResponseDto approvePurchaseReq(Long id) {
+        PurchaseReq existing = findPurchaseReq(id);
+        if ("Approved".equalsIgnoreCase(existing.getPrApprovalStatus())) {
+            throw new BadRequestException("Purchase Requisition is already approved");
+        }
+        existing.setPrApprovalStatus("Approved");
+        existing.setUpdatedApp(AppConstants.APP_NAME);
+        PurchaseReq saved = purchaseReqRepository.save(existing);
+        return toResponse(saved);
+    }
+
+    private void assertNotApproved(PurchaseReq entity) {
+        if (entity != null && "Approved".equalsIgnoreCase(entity.getPrApprovalStatus())) {
+            throw new BadRequestException("Approved Purchase Requisition cannot be edited, deleted, or status changed");
+        }
+    }
+
+    @Override
+    @Transactional
     public PurchaseReqResponseDto addPurchaseReqItem(Long purchaseReqId, PurchaseReqDtlsDto itemDto) {
         PurchaseReq parent = findPurchaseReq(purchaseReqId);
+        assertNotApproved(parent);
         if (itemDto == null || itemDto.getItemId() == null) {
             throw new BadRequestException("Item is required");
         }
@@ -234,6 +284,7 @@ public class PurchaseReqServiceImpl implements PurchaseReqService {
     @Transactional
     public PurchaseReqResponseDto updatePurchaseReqItem(Long purchaseReqId, Long dtlsId, PurchaseReqDtlsDto itemDto) {
         PurchaseReq parent = findPurchaseReq(purchaseReqId);
+        assertNotApproved(parent);
         PurchaseReqDtls existingDtls = purchaseReqDtlsRepository.findById(dtlsId)
                 .orElseThrow(() -> new ResourceNotFoundException("Purchase Requisition Item not found with id: " + dtlsId));
         if (!existingDtls.getPurchaseReqId().equals(parent.getId())) {
@@ -300,6 +351,7 @@ public class PurchaseReqServiceImpl implements PurchaseReqService {
     @Transactional
     public PurchaseReqResponseDto deletePurchaseReqItem(Long purchaseReqId, Long dtlsId) {
         PurchaseReq parent = findPurchaseReq(purchaseReqId);
+        assertNotApproved(parent);
         PurchaseReqDtls existingDtls = purchaseReqDtlsRepository.findById(dtlsId)
                 .orElseThrow(() -> new ResourceNotFoundException("Purchase Requisition Item not found with id: " + dtlsId));
         if (!existingDtls.getPurchaseReqId().equals(parent.getId())) {
@@ -542,12 +594,14 @@ public class PurchaseReqServiceImpl implements PurchaseReqService {
                 .buId(entity.getBuId())
                 .businessUnitName(businessUnitName)
                 .prDate(entity.getPrDate())
+                .requiredDate(entity.getRequiredDate())
                 .prNo(entity.getPrNo())
                 .prBy(entity.getPrBy())
                 .prByName(prByName)
                 .itemStoreId(entity.getItemStoreId())
                 .itemStoreName(itemStoreName)
                 .remarks(entity.getRemarks())
+                .prApprovalStatus(entity.getPrApprovalStatus() != null ? entity.getPrApprovalStatus() : "Draft")
                 .status(entity.getStatus())
                 .createdUserId(entity.getCreatedUserId())
                 .createdUserName(createdUserName)

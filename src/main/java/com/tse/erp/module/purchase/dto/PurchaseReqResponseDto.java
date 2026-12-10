@@ -19,12 +19,14 @@ public class PurchaseReqResponseDto {
     private String businessUnitName;
 
     private LocalDate prDate;
+    private LocalDate requiredDate;
     private String prNo;
     private Long prBy;
     private String prByName;
     private Long itemStoreId;
     private String itemStoreName;
     private String remarks;
+    private String prApprovalStatus;
     private Integer status;
 
     private Long createdUserId;

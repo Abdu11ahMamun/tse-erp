@@ -3,6 +3,7 @@ package com.tse.erp.module.purchase.controller;
 import com.tse.erp.module.purchase.dto.PurchaseOrderDtlsDto;
 import com.tse.erp.module.purchase.dto.PurchaseOrderRequestDto;
 import com.tse.erp.module.purchase.dto.PurchaseOrderResponseDto;
+import com.tse.erp.module.purchase.dto.PurchaseOrderTermsCondMapDto;
 import com.tse.erp.module.purchase.service.PurchaseOrderService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -67,6 +68,11 @@ public class PurchaseOrderController {
         return ResponseEntity.noContent().build();
     }
 
+    @PostMapping("/{id}/approve")
+    public ResponseEntity<PurchaseOrderResponseDto> approvePurchaseOrder(@PathVariable Long id) {
+        return ResponseEntity.ok(purchaseOrderService.approvePurchaseOrder(id));
+    }
+
     @PostMapping("/{id}/items")
     public ResponseEntity<PurchaseOrderResponseDto> addPurchaseOrderItem(
             @PathVariable Long id,
@@ -89,5 +95,36 @@ public class PurchaseOrderController {
             @PathVariable Long id,
             @PathVariable Long dtlsId) {
         return ResponseEntity.ok(purchaseOrderService.deletePurchaseOrderItem(id, dtlsId));
+    }
+
+    @PostMapping("/{id}/terms")
+    public ResponseEntity<PurchaseOrderResponseDto> addPurchaseOrderTerms(
+            @PathVariable Long id,
+            @RequestBody List<PurchaseOrderTermsCondMapDto> termsList) {
+        return ResponseEntity
+                .status(HttpStatus.CREATED)
+                .body(purchaseOrderService.addPurchaseOrderTerms(id, termsList));
+    }
+
+    @PutMapping("/{id}/terms/reorder")
+    public ResponseEntity<PurchaseOrderResponseDto> reorderPurchaseOrderTerms(
+            @PathVariable Long id,
+            @RequestBody List<Long> orderedTermIds) {
+        return ResponseEntity.ok(purchaseOrderService.reorderPurchaseOrderTerms(id, orderedTermIds));
+    }
+
+    @PutMapping("/{id}/terms/{termId}")
+    public ResponseEntity<PurchaseOrderResponseDto> updatePurchaseOrderTerm(
+            @PathVariable Long id,
+            @PathVariable Long termId,
+            @RequestBody PurchaseOrderTermsCondMapDto termDto) {
+        return ResponseEntity.ok(purchaseOrderService.updatePurchaseOrderTerm(id, termId, termDto));
+    }
+
+    @DeleteMapping("/{id}/terms/{termId}")
+    public ResponseEntity<PurchaseOrderResponseDto> deletePurchaseOrderTerm(
+            @PathVariable Long id,
+            @PathVariable Long termId) {
+        return ResponseEntity.ok(purchaseOrderService.deletePurchaseOrderTerm(id, termId));
     }
 }

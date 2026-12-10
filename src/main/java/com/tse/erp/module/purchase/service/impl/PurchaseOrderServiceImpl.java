@@ -27,11 +27,14 @@ import com.tse.erp.module.purchase.dto.PurchaseOrderDtlsDto;
 import com.tse.erp.module.purchase.dto.PurchaseOrderRequestDto;
 import com.tse.erp.module.purchase.dto.PurchaseOrderResponseDto;
 import com.tse.erp.module.purchase.dto.PurchaseOrderSpecDtlsDto;
+import com.tse.erp.module.purchase.dto.PurchaseOrderTermsCondMapDto;
 import com.tse.erp.module.purchase.entity.PurchaseOrder;
 import com.tse.erp.module.purchase.entity.PurchaseOrderDtls;
 import com.tse.erp.module.purchase.entity.PurchaseOrderSpecDtls;
+import com.tse.erp.module.purchase.entity.PurchaseOrderTermsCondMap;
 import com.tse.erp.module.purchase.entity.PurchaseReq;
 import com.tse.erp.module.purchase.entity.PurchaseReqDtls;
+import com.tse.erp.module.purchase.repository.PurchaseMaterialRcvDtlsRepository;
 import com.tse.erp.module.purchase.repository.PurchaseOrderDtlsRepository;
 import com.tse.erp.module.purchase.repository.PurchaseOrderRepository;
 import com.tse.erp.module.purchase.repository.PurchaseOrderSpecDtlsRepository;
@@ -58,6 +61,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     private final PurchaseOrderDtlsRepository purchaseOrderDtlsRepository;
     private final PurchaseOrderSpecDtlsRepository purchaseOrderSpecDtlsRepository;
     private final PurchaseOrderTermsCondMapRepository purchaseOrderTermsCondMapRepository;
+    private final PurchaseMaterialRcvDtlsRepository purchaseMaterialRcvDtlsRepository;
     private final PurchaseReqRepository purchaseReqRepository;
     private final PurchaseReqDtlsRepository purchaseReqDtlsRepository;
     private final BusinessGroupRepository businessGroupRepository;
@@ -154,6 +158,10 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         validateReferences(request.getItemStoreId(), purchaseReqId, request.getSupplierId());
         StatusUtil.validate(request.getStatus());
 
+        String poApprovalStatus = (request.getPoApprovalStatus() != null && !request.getPoApprovalStatus().trim().isEmpty())
+                ? request.getPoApprovalStatus().trim()
+                : "Draft";
+
         PurchaseOrder entity = PurchaseOrder.builder()
                 .bgId(request.getBgId())
                 .buId(request.getBuId())
@@ -179,6 +187,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                 .othersAmount(request.getOthersAmount())
                 .netAmount(request.getNetAmount())
                 .remarks(trimOrNull(request.getRemarks(), 1000, "Remarks"))
+                .poApprovalStatus(poApprovalStatus)
                 .build();
 
         entity.setStatus(request.getStatus() != null ? request.getStatus() : 1);
@@ -189,6 +198,9 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             saveItemsAndSpecs(saved, request.getItems());
             recalculateOrderTotals(saved);
         }
+        if (request.getTermsConditions() != null && !request.getTermsConditions().isEmpty()) {
+            saveTermsConditions(saved, request.getTermsConditions(), 1);
+        }
         return toResponse(saved);
     }
 
@@ -196,6 +208,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     @Transactional
     public PurchaseOrderResponseDto updatePurchaseOrder(Long id, PurchaseOrderRequestDto request) {
         PurchaseOrder existing = findPurchaseOrder(id);
+        assertNotApproved(existing);
         validateParents(request.getBgId(), request.getBuId());
 
         LocalDate poDate = request.getPoDate();
@@ -239,6 +252,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         if ("Purchase Requisition".equalsIgnoreCase(referenceType) && purchaseReqId == null) {
             throw new BadRequestException("Requisition No is required");
         }
+        validateLockedOrderHeaderFields(existing, request.getItemStoreId(), referenceType, purchaseReqId, request.getItems());
 
         validateReferences(request.getItemStoreId(), purchaseReqId, request.getSupplierId());
         StatusUtil.validate(request.getStatus());
@@ -267,6 +281,11 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         existing.setOthersAmount(request.getOthersAmount());
         existing.setNetAmount(request.getNetAmount());
         existing.setRemarks(trimOrNull(request.getRemarks(), 1000, "Remarks"));
+        if (request.getPoApprovalStatus() != null && !request.getPoApprovalStatus().trim().isEmpty()) {
+            existing.setPoApprovalStatus(request.getPoApprovalStatus().trim());
+        } else if (existing.getPoApprovalStatus() == null || existing.getPoApprovalStatus().trim().isEmpty()) {
+            existing.setPoApprovalStatus("Draft");
+        }
         existing.setStatus(request.getStatus() != null ? request.getStatus() : existing.getStatus());
         existing.setUpdatedApp(AppConstants.APP_NAME);
 
@@ -276,6 +295,10 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
             saveItemsAndSpecs(updated, request.getItems());
             recalculateOrderTotals(updated);
         }
+        if (request.getTermsConditions() != null) {
+            purchaseOrderTermsCondMapRepository.deleteByPurchaseOrderId(updated.getId());
+            saveTermsConditions(updated, request.getTermsConditions(), 1);
+        }
         return toResponse(updated);
     }
 
@@ -283,6 +306,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     @Transactional
     public void deletePurchaseOrder(Long id) {
         PurchaseOrder existing = findPurchaseOrder(id);
+        assertNotApproved(existing);
         deleteItemsAndSpecs(id);
         purchaseOrderTermsCondMapRepository.deleteByPurchaseOrderId(id);
         purchaseOrderRepository.delete(existing);
@@ -290,8 +314,28 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
 
     @Override
     @Transactional
+    public PurchaseOrderResponseDto approvePurchaseOrder(Long id) {
+        PurchaseOrder existing = findPurchaseOrder(id);
+        if ("Approved".equalsIgnoreCase(existing.getPoApprovalStatus())) {
+            throw new BadRequestException("Purchase Order is already approved");
+        }
+        existing.setPoApprovalStatus("Approved");
+        existing.setUpdatedApp(AppConstants.APP_NAME);
+        PurchaseOrder saved = purchaseOrderRepository.save(existing);
+        return toResponse(saved);
+    }
+
+    private void assertNotApproved(PurchaseOrder entity) {
+        if (entity != null && "Approved".equalsIgnoreCase(entity.getPoApprovalStatus())) {
+            throw new BadRequestException("Approved Purchase Order cannot be edited, deleted, or status changed");
+        }
+    }
+
+    @Override
+    @Transactional
     public PurchaseOrderResponseDto addPurchaseOrderItem(Long purchaseOrderId, PurchaseOrderDtlsDto itemDto) {
         PurchaseOrder parent = findPurchaseOrder(purchaseOrderId);
+        assertNotApproved(parent);
         if (itemDto == null || itemDto.getItemId() == null) {
             throw new BadRequestException("Item is required");
         }
@@ -307,6 +351,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     @Transactional
     public PurchaseOrderResponseDto updatePurchaseOrderItem(Long purchaseOrderId, Long dtlsId, PurchaseOrderDtlsDto itemDto) {
         PurchaseOrder parent = findPurchaseOrder(purchaseOrderId);
+        assertNotApproved(parent);
         PurchaseOrderDtls existing = purchaseOrderDtlsRepository.findById(dtlsId)
                 .orElseThrow(() -> new ResourceNotFoundException("PurchaseOrderDtls not found with id: " + dtlsId));
         if (!existing.getPurchaseOrderId().equals(purchaseOrderId)) {
@@ -363,6 +408,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
     @Transactional
     public PurchaseOrderResponseDto deletePurchaseOrderItem(Long purchaseOrderId, Long dtlsId) {
         PurchaseOrder parent = findPurchaseOrder(purchaseOrderId);
+        assertNotApproved(parent);
         PurchaseOrderDtls existing = purchaseOrderDtlsRepository.findById(dtlsId)
                 .orElseThrow(() -> new ResourceNotFoundException("PurchaseOrderDtls not found with id: " + dtlsId));
         if (!existing.getPurchaseOrderId().equals(purchaseOrderId)) {
@@ -373,6 +419,168 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
 
         recalculateOrderTotals(parent);
         return toResponse(parent);
+    }
+
+    @Override
+    @Transactional
+    public PurchaseOrderResponseDto addPurchaseOrderTerms(
+            Long purchaseOrderId, List<PurchaseOrderTermsCondMapDto> termsList) {
+        PurchaseOrder parent = findPurchaseOrder(purchaseOrderId);
+        assertNotApproved(parent);
+        if (termsList == null || termsList.isEmpty()) {
+            throw new BadRequestException("At least one Terms & Condition is required");
+        }
+        List<PurchaseOrderTermsCondMap> existing =
+                purchaseOrderTermsCondMapRepository.findByPurchaseOrderIdOrderBySlNoAscIdAsc(purchaseOrderId);
+        int maxSl = existing.stream()
+                .map(PurchaseOrderTermsCondMap::getSlNo)
+                .filter(s -> s != null)
+                .max(Integer::compareTo)
+                .orElse(0);
+        saveTermsConditions(parent, termsList, maxSl + 1);
+        return toResponse(parent);
+    }
+
+    @Override
+    @Transactional
+    public PurchaseOrderResponseDto updatePurchaseOrderTerm(
+            Long purchaseOrderId, Long termId, PurchaseOrderTermsCondMapDto termDto) {
+        PurchaseOrder parent = findPurchaseOrder(purchaseOrderId);
+        assertNotApproved(parent);
+        PurchaseOrderTermsCondMap existing = purchaseOrderTermsCondMapRepository.findById(termId)
+                .orElseThrow(() -> new ResourceNotFoundException("PurchaseOrderTermsCondMap not found with id: " + termId));
+        if (!existing.getPurchaseOrderId().equals(purchaseOrderId)) {
+            throw new BadRequestException("Terms & Condition does not belong to this Purchase Order");
+        }
+        String code = trimOrNull(termDto.getTermConditionCode(), 100, "Terms & Condition Code");
+        if (code == null) {
+            throw new BadRequestException("Terms & Condition Code is required");
+        }
+        String text = termDto.getTermCondition() != null && !termDto.getTermCondition().trim().isEmpty()
+                ? termDto.getTermCondition().trim()
+                : null;
+        if (text == null) {
+            throw new BadRequestException("Terms & Condition is required");
+        }
+        Optional<PurchaseOrderTermsCondMap> dup = purchaseOrderTermsCondMapRepository
+                .findByPurchaseOrderIdAndTermConditionCodeIgnoreCase(purchaseOrderId, code);
+        if (dup.isPresent() && !dup.get().getId().equals(termId)) {
+            throw new DuplicateResourceException(
+                    "Terms & Condition Code '" + code + "' is already added to this Purchase Order");
+        }
+        if (termDto.getSlNo() != null) {
+            existing.setSlNo(termDto.getSlNo());
+        }
+        existing.setTermConditionCode(code);
+        existing.setTermCondition(text);
+        if (termDto.getStatus() != null) {
+            existing.setStatus(termDto.getStatus());
+        }
+        existing.setUpdatedApp(AppConstants.APP_NAME);
+        purchaseOrderTermsCondMapRepository.save(existing);
+        return toResponse(parent);
+    }
+
+    @Override
+    @Transactional
+    public PurchaseOrderResponseDto deletePurchaseOrderTerm(Long purchaseOrderId, Long termId) {
+        PurchaseOrder parent = findPurchaseOrder(purchaseOrderId);
+        assertNotApproved(parent);
+        PurchaseOrderTermsCondMap existing = purchaseOrderTermsCondMapRepository.findById(termId)
+                .orElseThrow(() -> new ResourceNotFoundException("PurchaseOrderTermsCondMap not found with id: " + termId));
+        if (!existing.getPurchaseOrderId().equals(purchaseOrderId)) {
+            throw new BadRequestException("Terms & Condition does not belong to this Purchase Order");
+        }
+        purchaseOrderTermsCondMapRepository.delete(existing);
+        // Renumber remaining sl_no sequentially
+        List<PurchaseOrderTermsCondMap> remaining =
+                purchaseOrderTermsCondMapRepository.findByPurchaseOrderIdOrderBySlNoAscIdAsc(purchaseOrderId);
+        int sl = 1;
+        for (PurchaseOrderTermsCondMap t : remaining) {
+            t.setSlNo(sl++);
+            purchaseOrderTermsCondMapRepository.save(t);
+        }
+        return toResponse(parent);
+    }
+
+    @Override
+    @Transactional
+    public PurchaseOrderResponseDto reorderPurchaseOrderTerms(Long purchaseOrderId, List<Long> orderedTermIds) {
+        PurchaseOrder parent = findPurchaseOrder(purchaseOrderId);
+        assertNotApproved(parent);
+        if (orderedTermIds != null && !orderedTermIds.isEmpty()) {
+            int sl = 1;
+            for (Long termId : orderedTermIds) {
+                if (termId == null) continue;
+                Optional<PurchaseOrderTermsCondMap> opt = purchaseOrderTermsCondMapRepository.findById(termId);
+                if (opt.isPresent() && opt.get().getPurchaseOrderId().equals(purchaseOrderId)) {
+                    PurchaseOrderTermsCondMap t = opt.get();
+                    t.setSlNo(sl++);
+                    t.setUpdatedApp(AppConstants.APP_NAME);
+                    purchaseOrderTermsCondMapRepository.save(t);
+                }
+            }
+        }
+        return toResponse(parent);
+    }
+
+    private void saveTermsConditions(
+            PurchaseOrder parent, List<PurchaseOrderTermsCondMapDto> termsList, int startSlNo) {
+        if (termsList == null || termsList.isEmpty()) {
+            return;
+        }
+        java.util.Set<String> seenInBatch = new java.util.HashSet<>();
+        int sl = startSlNo;
+        for (PurchaseOrderTermsCondMapDto dto : termsList) {
+            if (dto == null) continue;
+            String code = trimOrNull(dto.getTermConditionCode(), 100, "Terms & Condition Code");
+            String text = dto.getTermCondition() != null && !dto.getTermCondition().trim().isEmpty()
+                    ? dto.getTermCondition().trim()
+                    : null;
+            if (code == null && text == null) continue;
+            if (code == null) {
+                throw new BadRequestException("Terms & Condition Code is required");
+            }
+            if (text == null) {
+                throw new BadRequestException("Terms & Condition is required");
+            }
+            if (!seenInBatch.add(code.toLowerCase())) {
+                throw new DuplicateResourceException(
+                        "Duplicate Terms & Condition Code '" + code + "' is not allowed in the same Purchase Order");
+            }
+            if (purchaseOrderTermsCondMapRepository
+                    .existsByPurchaseOrderIdAndTermConditionCodeIgnoreCase(parent.getId(), code)) {
+                throw new DuplicateResourceException(
+                        "Terms & Condition Code '" + code + "' is already added to this Purchase Order");
+            }
+            PurchaseOrderTermsCondMap map = PurchaseOrderTermsCondMap.builder()
+                    .bgId(parent.getBgId())
+                    .buId(parent.getBuId())
+                    .purchaseOrderId(parent.getId())
+                    .slNo(dto.getSlNo() != null ? dto.getSlNo() : sl)
+                    .termConditionCode(code)
+                    .termCondition(text)
+                    .build();
+            map.setStatus(dto.getStatus() != null ? dto.getStatus() : 1);
+            map.setCreatedApp(AppConstants.APP_NAME);
+            purchaseOrderTermsCondMapRepository.save(map);
+            sl++;
+        }
+    }
+
+    private List<PurchaseOrderTermsCondMapDto> mapTermsToDto(Long purchaseOrderId) {
+        return purchaseOrderTermsCondMapRepository
+                .findByPurchaseOrderIdOrderBySlNoAscIdAsc(purchaseOrderId)
+                .stream()
+                .map(t -> PurchaseOrderTermsCondMapDto.builder()
+                        .id(t.getId())
+                        .purchaseOrderId(t.getPurchaseOrderId())
+                        .slNo(t.getSlNo())
+                        .termConditionCode(t.getTermConditionCode())
+                        .termCondition(t.getTermCondition())
+                        .status(t.getStatus())
+                        .build())
+                .toList();
     }
 
     private void deleteItemsAndSpecs(Long purchaseOrderId) {
@@ -582,6 +790,74 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         return nos.isEmpty() ? null : String.join(", ", nos);
     }
 
+    private void validateLockedOrderHeaderFields(
+            PurchaseOrder existing,
+            Long newItemStoreId,
+            String newReferenceType,
+            String purchaseReqIdCsv,
+            List<PurchaseOrderDtlsDto> requestItems) {
+        List<Long> referencedPrDtlsIds = new ArrayList<>();
+        boolean hasAnyItems = false;
+        if (requestItems != null) {
+            for (PurchaseOrderDtlsDto dto : requestItems) {
+                if (dto != null && dto.getItemId() != null) {
+                    hasAnyItems = true;
+                    if (dto.getPurchaseReqDtlsId() != null) {
+                        referencedPrDtlsIds.add(dto.getPurchaseReqDtlsId());
+                    }
+                }
+            }
+        } else {
+            List<PurchaseOrderDtls> existingDtls =
+                    purchaseOrderDtlsRepository.findByPurchaseOrderIdOrderByIdAsc(existing.getId());
+            hasAnyItems = !existingDtls.isEmpty();
+            for (PurchaseOrderDtls dtls : existingDtls) {
+                if (dtls.getPurchaseReqDtlsId() != null) {
+                    referencedPrDtlsIds.add(dtls.getPurchaseReqDtlsId());
+                }
+            }
+        }
+
+        if (!hasAnyItems) {
+            return;
+        }
+
+        if (existing.getItemStoreId() != null && !existing.getItemStoreId().equals(newItemStoreId)) {
+            throw new BadRequestException("Item Store cannot be changed while items exist in Purchase Order Details");
+        }
+        if (existing.getReferenceType() != null && !existing.getReferenceType().equalsIgnoreCase(newReferenceType)) {
+            throw new BadRequestException("Reference Type cannot be changed while items exist in Purchase Order Details");
+        }
+
+        if (!"Purchase Requisition".equalsIgnoreCase(newReferenceType)) {
+            return;
+        }
+        java.util.Set<Long> selectedPrIds = new java.util.HashSet<>();
+        if (purchaseReqIdCsv != null) {
+            for (String token : purchaseReqIdCsv.split(",")) {
+                String trimmed = token.trim();
+                if (trimmed.isEmpty()) continue;
+                try {
+                    selectedPrIds.add(Long.valueOf(trimmed));
+                } catch (NumberFormatException ignored) {
+                }
+            }
+        }
+
+        for (Long prDtlsId : referencedPrDtlsIds) {
+            purchaseReqDtlsRepository.findById(prDtlsId).ifPresent(prDtls -> {
+                Long parentPrId = prDtls.getPurchaseReqId();
+                if (parentPrId != null && !selectedPrIds.contains(parentPrId)) {
+                    String prNo = purchaseReqRepository.findById(parentPrId)
+                            .map(PurchaseReq::getPrNo)
+                            .orElse(String.valueOf(parentPrId));
+                    throw new BadRequestException(
+                            "Requisition No '" + prNo + "' cannot be removed while items from it exist in Purchase Order Details");
+                }
+            });
+        }
+    }
+
     private String trimOrNull(String value, int maxLen, String label) {
         if (value == null || value.trim().isEmpty()) {
             return null;
@@ -599,6 +875,15 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
         String name = e.getEmployeeName() != null ? e.getEmployeeName().trim() : "";
         if (!code.isEmpty() && !name.isEmpty()) return code + ": " + name;
         return !name.isEmpty() ? name : (!code.isEmpty() ? code : String.valueOf(e.getId()));
+    }
+
+    private String formatStore(ItemStore s) {
+        String code = s.getStoreCode() != null ? s.getStoreCode().trim() : "";
+        String name = s.getStoreName() != null ? s.getStoreName().trim() : "";
+        if (!code.isEmpty() && !name.isEmpty()) {
+            return name + " (" + code + ")";
+        }
+        return !name.isEmpty() ? name : code;
     }
 
     private String formatItem(ItemMaster item) {
@@ -643,17 +928,27 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                         .build();
             }).toList();
 
-            String prNoForDtls = d.getPurchaseReqDtlsId() != null
+            PurchaseReq linkedPr = d.getPurchaseReqDtlsId() != null
                     ? purchaseReqDtlsRepository.findById(d.getPurchaseReqDtlsId())
                         .map(PurchaseReqDtls::getPurchaseReqId)
                         .flatMap(purchaseReqRepository::findById)
-                        .map(PurchaseReq::getPrNo)
                         .orElse(null)
                     : null;
+            Long prIdForDtls = linkedPr != null ? linkedPr.getId() : null;
+            String prNoForDtls = linkedPr != null ? linkedPr.getPrNo() : null;
+
+            BigDecimal poQty = d.getQty() != null ? d.getQty() : BigDecimal.ZERO;
+            BigDecimal receivedQty = purchaseMaterialRcvDtlsRepository.sumReceivedQtyByPurchaseOrderDtlsId(d.getId());
+            if (receivedQty == null) receivedQty = BigDecimal.ZERO;
+            BigDecimal remainingQty = poQty.subtract(receivedQty);
+            if (remainingQty.compareTo(BigDecimal.ZERO) < 0) {
+                remainingQty = BigDecimal.ZERO;
+            }
 
             result.add(PurchaseOrderDtlsDto.builder()
                     .id(d.getId())
                     .purchaseOrderId(d.getPurchaseOrderId())
+                    .purchaseReqId(prIdForDtls)
                     .purchaseReqDtlsId(d.getPurchaseReqDtlsId())
                     .purchaseReqNo(prNoForDtls)
                     .itemId(d.getItemId())
@@ -662,6 +957,8 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                     .itemUomId(d.getItemUomId())
                     .itemUomName(uomName)
                     .qty(d.getQty())
+                    .receivedQty(receivedQty)
+                    .remainingQty(remainingQty)
                     .price(d.getPrice())
                     .totalPrice(d.getTotalPrice())
                     .status(d.getStatus())
@@ -679,7 +976,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                 ? businessUnitRepository.findById(entity.getBuId()).map(BusinessUnit::getBusinessUnit).orElse(null)
                 : null;
         String storeName = entity.getItemStoreId() != null
-                ? itemStoreRepository.findById(entity.getItemStoreId()).map(ItemStore::getStoreName).orElse(null)
+                ? itemStoreRepository.findById(entity.getItemStoreId()).map(this::formatStore).orElse(null)
                 : null;
         String prNo = resolvePurchaseReqNos(entity.getPurchaseReqId());
         String supplierName = entity.getSupplierId() != null
@@ -730,6 +1027,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                 .othersAmount(entity.getOthersAmount())
                 .netAmount(entity.getNetAmount())
                 .remarks(entity.getRemarks())
+                .poApprovalStatus(entity.getPoApprovalStatus() != null ? entity.getPoApprovalStatus() : "Draft")
                 .status(entity.getStatus())
                 .createdUserId(entity.getCreatedUserId())
                 .createdUserName(createdUserName)
@@ -744,6 +1042,7 @@ public class PurchaseOrderServiceImpl implements PurchaseOrderService {
                 .updatedDatetime(entity.getUpdatedDatetime())
                 .updatedApp(entity.getUpdatedApp())
                 .items(mapItemsToDto(entity.getId()))
+                .termsConditions(mapTermsToDto(entity.getId()))
                 .build();
     }
 }

@@ -65,6 +65,11 @@ public class PurchaseReqController {
         return ResponseEntity.noContent().build();
     }
 
+    @PostMapping("/{id}/approve")
+    public ResponseEntity<PurchaseReqResponseDto> approvePurchaseReq(@PathVariable Long id) {
+        return ResponseEntity.ok(purchaseReqService.approvePurchaseReq(id));
+    }
+
     @PostMapping("/{id}/items")
     public ResponseEntity<PurchaseReqResponseDto> addPurchaseReqItem(
             @PathVariable Long id,

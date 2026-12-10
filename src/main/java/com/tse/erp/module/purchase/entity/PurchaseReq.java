@@ -31,6 +31,9 @@ public class PurchaseReq extends BaseEntity {
     @Column(name = "pr_date")
     private LocalDate prDate;
 
+    @Column(name = "required_date")
+    private LocalDate requiredDate;
+
     @Column(name = "pr_no", length = 50)
     private String prNo;
 
@@ -44,4 +47,8 @@ public class PurchaseReq extends BaseEntity {
 
     @Column(name = "remarks", length = 1000)
     private String remarks;
+
+    @Builder.Default
+    @Column(name = "pr_approval_status", length = 50, nullable = false, columnDefinition = "VARCHAR(50) DEFAULT 'Draft'")
+    private String prApprovalStatus = "Draft";
 }
