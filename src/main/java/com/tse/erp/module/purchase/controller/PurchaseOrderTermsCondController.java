@@ -8,7 +8,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -37,9 +37,13 @@ public class PurchaseOrderTermsCondController {
     }
 
     @GetMapping("/next-code")
-    public ResponseEntity<Map<String, Object>> getNextSlNo(@RequestParam Long buId) {
-        Integer nextSlNo = service.getNextSlNo(buId);
-        return ResponseEntity.ok(Collections.singletonMap("nextSlNo", nextSlNo));
+    public ResponseEntity<Map<String, Object>> getNextSortOrder(@RequestParam Long buId) {
+        Integer nextSortOrder = service.getNextSortOrder(buId);
+        String nextCode = service.generateNextCode(buId);
+        Map<String, Object> result = new HashMap<>();
+        result.put("nextSortOrder", nextSortOrder);
+        result.put("nextCode", nextCode);
+        return ResponseEntity.ok(result);
     }
 
     @PostMapping

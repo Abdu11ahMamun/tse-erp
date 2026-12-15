@@ -31,9 +31,6 @@ public class PurchaseReq extends BaseEntity {
     @Column(name = "pr_date")
     private LocalDate prDate;
 
-    @Column(name = "required_date")
-    private LocalDate requiredDate;
-
     @Column(name = "pr_no", length = 50)
     private String prNo;
 

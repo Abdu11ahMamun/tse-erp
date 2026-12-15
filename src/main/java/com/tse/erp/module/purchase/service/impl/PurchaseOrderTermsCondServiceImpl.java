@@ -60,12 +60,46 @@ public class PurchaseOrderTermsCondServiceImpl implements PurchaseOrderTermsCond
     }
 
     @Override
-    public Integer getNextSlNo(Long buId) {
+    public Integer getNextSortOrder(Long buId) {
         if (buId == null) {
             return 1;
         }
-        Integer max = repository.findMaxSlNoByBuId(buId);
+        Integer max = repository.findMaxSortOrderByBuId(buId);
         return (max != null ? max : 0) + 1;
+    }
+
+    @Override
+    public String generateNextCode(Long buId) {
+        if (buId == null) {
+            return "POTC0001";
+        }
+        List<PurchaseOrderTermsCond> list = repository.searchTermsCond(null, buId, null, null, null);
+        long maxNum = 0;
+        for (PurchaseOrderTermsCond t : list) {
+            String c = t.getTermConditionCode();
+            if (c != null) {
+                String trimmed = c.trim().toUpperCase();
+                if (trimmed.startsWith("POTC")) {
+                    String numPart = trimmed.substring(4).replaceAll("[^0-9]", "");
+                    if (!numPart.isEmpty()) {
+                        try {
+                            long n = Long.parseLong(numPart);
+                            if (n > maxNum) {
+                                maxNum = n;
+                            }
+                        } catch (NumberFormatException ignored) {
+                        }
+                    }
+                }
+            }
+        }
+        long next = maxNum + 1;
+        String code = String.format("POTC%04d", next);
+        while (repository.existsByBuIdAndTermConditionCodeIgnoreCase(buId, code)) {
+            next++;
+            code = String.format("POTC%04d", next);
+        }
+        return code;
     }
 
     @Override
@@ -81,12 +115,12 @@ public class PurchaseOrderTermsCondServiceImpl implements PurchaseOrderTermsCond
         }
 
         StatusUtil.validate(request.getStatus());
-        Integer slNo = request.getSlNo() != null ? request.getSlNo() : getNextSlNo(request.getBuId());
+        Integer sortOrder = request.getSortOrder() != null ? request.getSortOrder() : getNextSortOrder(request.getBuId());
 
         PurchaseOrderTermsCond entity = PurchaseOrderTermsCond.builder()
                 .bgId(request.getBgId())
                 .buId(request.getBuId())
-                .slNo(slNo)
+                .sortOrder(sortOrder)
                 .termConditionCode(code)
                 .termCondition(term)
                 .build();
@@ -105,7 +139,7 @@ public class PurchaseOrderTermsCondServiceImpl implements PurchaseOrderTermsCond
 
         Set<String> seenCodes = new HashSet<>();
         List<PurchaseOrderTermsCondResponseDto> created = new ArrayList<>();
-        Integer runningSlNo = null;
+        Integer runningSortOrder = null;
 
         for (PurchaseOrderTermsCondRequestDto req : requests) {
             validateParents(req.getBgId(), req.getBuId());
@@ -123,18 +157,18 @@ public class PurchaseOrderTermsCondServiceImpl implements PurchaseOrderTermsCond
 
             StatusUtil.validate(req.getStatus());
 
-            Integer slNo = req.getSlNo();
-            if (slNo == null) {
-                if (runningSlNo == null) {
-                    runningSlNo = getNextSlNo(req.getBuId());
+            Integer sortOrder = req.getSortOrder();
+            if (sortOrder == null) {
+                if (runningSortOrder == null) {
+                    runningSortOrder = getNextSortOrder(req.getBuId());
                 }
-                slNo = runningSlNo++;
+                sortOrder = runningSortOrder++;
             }
 
             PurchaseOrderTermsCond entity = PurchaseOrderTermsCond.builder()
                     .bgId(req.getBgId())
                     .buId(req.getBuId())
-                    .slNo(slNo)
+                    .sortOrder(sortOrder)
                     .termConditionCode(code)
                     .termCondition(term)
                     .build();
@@ -166,7 +200,7 @@ public class PurchaseOrderTermsCondServiceImpl implements PurchaseOrderTermsCond
 
         existing.setBgId(request.getBgId());
         existing.setBuId(request.getBuId());
-        existing.setSlNo(request.getSlNo() != null ? request.getSlNo() : existing.getSlNo());
+        existing.setSortOrder(request.getSortOrder() != null ? request.getSortOrder() : existing.getSortOrder());
         existing.setTermConditionCode(code);
         existing.setTermCondition(term);
         existing.setStatus(request.getStatus() != null ? request.getStatus() : existing.getStatus());
@@ -254,7 +288,7 @@ public class PurchaseOrderTermsCondServiceImpl implements PurchaseOrderTermsCond
                 .groupName(groupName)
                 .buId(entity.getBuId())
                 .businessUnitName(buName)
-                .slNo(entity.getSlNo())
+                .sortOrder(entity.getSortOrder())
                 .termConditionCode(entity.getTermConditionCode())
                 .termCondition(entity.getTermCondition())
                 .status(entity.getStatus())

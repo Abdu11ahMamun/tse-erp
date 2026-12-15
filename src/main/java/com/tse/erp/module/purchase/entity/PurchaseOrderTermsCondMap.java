@@ -36,8 +36,8 @@ public class PurchaseOrderTermsCondMap extends BaseEntity {
     @Column(name = "purchase_order_id", nullable = false)
     private Long purchaseOrderId;
 
-    @Column(name = "sl_no")
-    private Integer slNo;
+    @Column(name = "sort_order")
+    private Integer sortOrder;
 
     @Column(name = "term_condition_code", length = 100)
     private String termConditionCode;

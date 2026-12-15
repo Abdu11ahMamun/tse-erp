@@ -40,7 +40,10 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.stream.Collectors;
 
@@ -101,14 +104,6 @@ public class PurchaseReqServiceImpl implements PurchaseReqService {
         if (prDate == null) {
             throw new BadRequestException("Requisition Date is required");
         }
-        if (request.getRequiredDate() != null) {
-            if (request.getRequiredDate().isBefore(prDate)) {
-                throw new BadRequestException("Required Date cannot be earlier than Requisition Date");
-            }
-            if (request.getRequiredDate().isBefore(LocalDate.now())) {
-                throw new BadRequestException("Required Date cannot be earlier than current date");
-            }
-        }
 
         if (request.getPrNo() == null || request.getPrNo().trim().isEmpty()) {
             throw new BadRequestException("Requisition No is required");
@@ -146,7 +141,6 @@ public class PurchaseReqServiceImpl implements PurchaseReqService {
                 .bgId(request.getBgId())
                 .buId(request.getBuId())
                 .prDate(prDate)
-                .requiredDate(request.getRequiredDate())
                 .prNo(prNo)
                 .prBy(request.getPrBy())
                 .itemStoreId(request.getItemStoreId())
@@ -173,14 +167,6 @@ public class PurchaseReqServiceImpl implements PurchaseReqService {
         LocalDate prDate = request.getPrDate();
         if (prDate == null) {
             throw new BadRequestException("Requisition Date is required");
-        }
-        if (request.getRequiredDate() != null) {
-            if (request.getRequiredDate().isBefore(prDate)) {
-                throw new BadRequestException("Required Date cannot be earlier than Requisition Date");
-            }
-            if (request.getRequiredDate().isBefore(LocalDate.now())) {
-                throw new BadRequestException("Required Date cannot be earlier than current date");
-            }
         }
 
         if (request.getPrNo() == null || request.getPrNo().trim().isEmpty()) {
@@ -216,7 +202,6 @@ public class PurchaseReqServiceImpl implements PurchaseReqService {
         existing.setBgId(request.getBgId());
         existing.setBuId(request.getBuId());
         existing.setPrDate(prDate);
-        existing.setRequiredDate(request.getRequiredDate());
         existing.setPrNo(prNo);
         existing.setPrBy(request.getPrBy());
         existing.setItemStoreId(request.getItemStoreId());
@@ -233,8 +218,12 @@ public class PurchaseReqServiceImpl implements PurchaseReqService {
 
         PurchaseReq saved = purchaseReqRepository.save(existing);
         if (request.getItems() != null) {
+            Map<Long, LocalDate> existingRequiredDates = new HashMap<>();
+            for (PurchaseReqDtls d : purchaseReqDtlsRepository.findByPurchaseReqIdOrderByIdAsc(saved.getId())) {
+                existingRequiredDates.put(d.getId(), d.getRequiredDate());
+            }
             deleteItemsAndSpecs(saved.getId());
-            saveItemsAndSpecs(saved, request.getItems());
+            saveItemsAndSpecs(saved, request.getItems(), existingRequiredDates);
         }
 
         return toResponse(saved);
@@ -307,10 +296,13 @@ public class PurchaseReqServiceImpl implements PurchaseReqService {
                 ? itemDto.getPriority().trim()
                 : null;
 
+        validateItemRequiredDate(itemDto.getRequiredDate(), parent.getPrDate(), null);
+
         existingDtls.setItemId(itemDto.getItemId());
         existingDtls.setItemSpecification(specSummary);
         existingDtls.setItemUomId(itemDto.getItemUomId());
         existingDtls.setQty(itemDto.getQty());
+        existingDtls.setRequiredDate(itemDto.getRequiredDate());
         existingDtls.setPriority(priority);
         if (itemDto.getStatus() != null) {
             existingDtls.setStatus(itemDto.getStatus());
@@ -371,7 +363,27 @@ public class PurchaseReqServiceImpl implements PurchaseReqService {
         }
     }
 
+    private void validateItemRequiredDate(LocalDate requiredDate, LocalDate prDate, LocalDate previousRequiredDate) {
+        if (requiredDate == null) {
+            return;
+        }
+        if (prDate != null && requiredDate.isBefore(prDate)) {
+            throw new BadRequestException("Required Date cannot be earlier than Requisition Date");
+        }
+        boolean isUnchanged = previousRequiredDate != null && previousRequiredDate.equals(requiredDate);
+        if (!isUnchanged && requiredDate.isBefore(LocalDate.now())) {
+            throw new BadRequestException("Required Date cannot be earlier than current date");
+        }
+    }
+
     private void saveItemsAndSpecs(PurchaseReq parent, List<PurchaseReqDtlsDto> itemDtos) {
+        saveItemsAndSpecs(parent, itemDtos, Collections.emptyMap());
+    }
+
+    private void saveItemsAndSpecs(
+            PurchaseReq parent,
+            List<PurchaseReqDtlsDto> itemDtos,
+            Map<Long, LocalDate> existingRequiredDates) {
         if (itemDtos == null || itemDtos.isEmpty()) {
             return;
         }
@@ -382,6 +394,9 @@ public class PurchaseReqServiceImpl implements PurchaseReqService {
             if (!itemMasterRepository.existsById(dto.getItemId())) {
                 throw new ResourceNotFoundException("Item not found with id: " + dto.getItemId());
             }
+
+            LocalDate previousRequiredDate = dto.getId() != null ? existingRequiredDates.get(dto.getId()) : null;
+            validateItemRequiredDate(dto.getRequiredDate(), parent.getPrDate(), previousRequiredDate);
 
             String specSummary = dto.getItemSpecification() != null && !dto.getItemSpecification().trim().isEmpty()
                     ? dto.getItemSpecification().trim()
@@ -402,6 +417,7 @@ public class PurchaseReqServiceImpl implements PurchaseReqService {
                     .itemSpecification(specSummary)
                     .itemUomId(dto.getItemUomId())
                     .qty(dto.getQty())
+                    .requiredDate(dto.getRequiredDate())
                     .priority(priority)
                     .build();
             dtls.setStatus(dto.getStatus() != null ? dto.getStatus() : 1);
@@ -546,6 +562,7 @@ public class PurchaseReqServiceImpl implements PurchaseReqService {
                     .qty(d.getQty())
                     .orderedQty(orderedQty)
                     .remainingQty(remainingQty)
+                    .requiredDate(d.getRequiredDate())
                     .priority(d.getPriority())
                     .status(d.getStatus())
                     .specDtls(specDtos)
@@ -594,7 +611,6 @@ public class PurchaseReqServiceImpl implements PurchaseReqService {
                 .buId(entity.getBuId())
                 .businessUnitName(businessUnitName)
                 .prDate(entity.getPrDate())
-                .requiredDate(entity.getRequiredDate())
                 .prNo(entity.getPrNo())
                 .prBy(entity.getPrBy())
                 .prByName(prByName)

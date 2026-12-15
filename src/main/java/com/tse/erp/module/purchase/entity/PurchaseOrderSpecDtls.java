@@ -43,4 +43,13 @@ public class PurchaseOrderSpecDtls extends BaseEntity {
 
     @Column(name = "item_spec_value", length = 500)
     private String itemSpecValue;
+
+    @Column(name = "is_war_guar_applicable", length = 20, columnDefinition = "VARCHAR(20) DEFAULT 'None'")
+    private String isWarGuarApplicable;
+
+    @Column(name = "war_guar_details", columnDefinition = "TEXT")
+    private String warGuarDetails;
+
+    @Column(name = "war_guar_no_of_days")
+    private Integer warGuarNoOfDays;
 }

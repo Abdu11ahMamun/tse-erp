@@ -19,6 +19,7 @@ public class PurchaseOrderDtlsDto {
     private String purchaseReqNo;
     private Long itemId;
     private String itemName;
+    private Integer isAssetItem;
     private String itemSpecification;
     private Long itemUomId;
     private String itemUomName;

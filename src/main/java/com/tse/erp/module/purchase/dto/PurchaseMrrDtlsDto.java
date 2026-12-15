@@ -10,14 +10,15 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class PurchaseMaterialRcvDtlsDto {
+public class PurchaseMrrDtlsDto {
 
     private Long id;
-    private Long purchaseMaterialRcvId;
+    private Long purchaseMrrId;
     private Long purchaseOrderDtlsId;
     private String purchaseOrderNo;
     private Long itemId;
     private String itemName;
+    private Integer isAssetItem;
     private String itemSpecification;
     private Long itemUomId;
     private String itemUomName;
@@ -28,5 +29,5 @@ public class PurchaseMaterialRcvDtlsDto {
     private BigDecimal price;
     private BigDecimal totalPrice;
     private Integer status;
-    private List<PurchaseMaterialRcvSpecDtlsDto> specDtls;
+    private List<PurchaseMrrSpecDtlsDto> specDtls;
 }

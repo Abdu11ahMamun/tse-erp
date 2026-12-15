@@ -5,6 +5,7 @@ import jakarta.persistence.*;
 import lombok.*;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 
 @Entity
 @Table(name = "purchase_req_dtls")
@@ -45,6 +46,9 @@ public class PurchaseReqDtls extends BaseEntity {
 
     @Column(name = "qty", precision = 18, scale = 4)
     private BigDecimal qty;
+
+    @Column(name = "required_date")
+    private LocalDate requiredDate;
 
     @Column(name = "priority", length = 50)
     private String priority;

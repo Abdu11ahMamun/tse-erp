@@ -11,7 +11,7 @@ public class PurchaseOrderTermsCondMapDto {
 
     private Long id;
     private Long purchaseOrderId;
-    private Integer slNo;
+    private Integer sortOrder;
     private String termConditionCode;
     private String termCondition;
     private Integer status;

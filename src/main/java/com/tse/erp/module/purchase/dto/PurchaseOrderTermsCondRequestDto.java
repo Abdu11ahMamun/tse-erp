@@ -11,7 +11,7 @@ public class PurchaseOrderTermsCondRequestDto {
 
     private Long bgId;
     private Long buId;
-    private Integer slNo;
+    private Integer sortOrder;
     private String termConditionCode;
     private String termCondition;
     private Integer status;

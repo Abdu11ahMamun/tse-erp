@@ -26,4 +26,6 @@ public interface AssetBookRegisterRepository extends JpaRepository<AssetBookRegi
     boolean existsBySupplierId(Long supplierId);
 
     boolean existsByDepriciationMethodId(Long depriciationMethodId);
+
+    boolean existsByPurchaseMrrId(Long purchaseMrrId);
 }

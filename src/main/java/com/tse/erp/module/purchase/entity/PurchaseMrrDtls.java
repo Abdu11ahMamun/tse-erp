@@ -7,13 +7,13 @@ import lombok.*;
 import java.math.BigDecimal;
 
 @Entity
-@Table(name = "purchase_material_rcv_dtls")
+@Table(name = "purchase_mrr_dtls")
 @Getter
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class PurchaseMaterialRcvDtls extends BaseEntity {
+public class PurchaseMrrDtls extends BaseEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -28,9 +28,9 @@ public class PurchaseMaterialRcvDtls extends BaseEntity {
     @Column(name = "bu_id", nullable = false)
     private Long buId;
 
-    // fk; table: purchase_material_rcv
-    @Column(name = "purchase_material_rcv_id", nullable = false)
-    private Long purchaseMaterialRcvId;
+    // fk; table: purchase_mrr
+    @Column(name = "purchase_mrr_id", nullable = false)
+    private Long purchaseMrrId;
 
     // fk; table: purchase_order_dtls
     @Column(name = "purchase_order_dtls_id")

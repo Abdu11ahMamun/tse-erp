@@ -63,8 +63,13 @@ public class AssetBookRegister extends BaseEntity {
     @Column(name = "allocation_date")
     private LocalDate allocationDate;
 
-    @Column(name = "purchase_through", length = 50)
-    private String purchaseThrough;
+    // fk; table: purchase_mrr (mr_no)
+    @Column(name = "purchase_mrr_id")
+    private Long purchaseMrrId;
+
+    // fk; table: purchase_order (po_no)
+    @Column(name = "purchase_order_id")
+    private Long purchaseOrderId;
 
     @Column(name = "purchase_order_no", length = 50)
     private String purchaseOrderNo;
@@ -92,15 +97,6 @@ public class AssetBookRegister extends BaseEntity {
     @Column(name = "war_terms", length = 500)
     private String warTerms;
 
-    @Column(name = "war_months")
-    private Integer warMonths;
-
-    @Column(name = "war_start_date")
-    private LocalDate warStartDate;
-
-    @Column(name = "war_end_date")
-    private LocalDate warEndDate;
-
     @Column(name = "war_status", length = 50)
     private String warStatus;
 
@@ -119,15 +115,6 @@ public class AssetBookRegister extends BaseEntity {
 
     @Column(name = "guar_terms", length = 500)
     private String guarTerms;
-
-    @Column(name = "guar_months")
-    private Integer guarMonths;
-
-    @Column(name = "guar_start_date")
-    private LocalDate guarStartDate;
-
-    @Column(name = "guar_end_date")
-    private LocalDate guarEndDate;
 
     @Column(name = "guar_status", length = 50)
     private String guarStatus;

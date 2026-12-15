@@ -10,7 +10,7 @@ import java.util.Optional;
 @Repository
 public interface PurchaseOrderTermsCondMapRepository extends JpaRepository<PurchaseOrderTermsCondMap, Long> {
 
-    List<PurchaseOrderTermsCondMap> findByPurchaseOrderIdOrderBySlNoAscIdAsc(Long purchaseOrderId);
+    List<PurchaseOrderTermsCondMap> findByPurchaseOrderIdOrderBySortOrderAscIdAsc(Long purchaseOrderId);
 
     void deleteByPurchaseOrderId(Long purchaseOrderId);
 

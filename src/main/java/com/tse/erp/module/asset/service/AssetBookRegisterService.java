@@ -18,5 +18,7 @@ public interface AssetBookRegisterService {
 
     AssetBookRegisterDto approveAssetBookRegister(Long id);
 
+    List<AssetBookRegisterDto> createAssetBookRegistersFromMrr(Long purchaseMrrId);
+
     void deleteAssetBookRegister(Long id);
 }

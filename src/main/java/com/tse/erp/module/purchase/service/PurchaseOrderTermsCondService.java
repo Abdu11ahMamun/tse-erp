@@ -16,7 +16,9 @@ public interface PurchaseOrderTermsCondService {
 
     PurchaseOrderTermsCondResponseDto getTermsCondById(Long id);
 
-    Integer getNextSlNo(Long buId);
+    Integer getNextSortOrder(Long buId);
+
+    String generateNextCode(Long buId);
 
     PurchaseOrderTermsCondResponseDto createTermsCond(PurchaseOrderTermsCondRequestDto request);
 

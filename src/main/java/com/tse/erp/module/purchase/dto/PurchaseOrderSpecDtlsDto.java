@@ -17,5 +17,8 @@ public class PurchaseOrderSpecDtlsDto {
     private Long itemSpecId;
     private String itemSpecName;
     private String itemSpecValue;
+    private String isWarGuarApplicable;
+    private String warGuarDetails;
+    private Integer warGuarNoOfDays;
     private Integer status;
 }

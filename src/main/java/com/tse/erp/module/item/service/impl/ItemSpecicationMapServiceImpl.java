@@ -78,12 +78,23 @@ public class ItemSpecicationMapServiceImpl implements ItemSpecicationMapService 
 
         StatusUtil.validate(request.getStatus());
 
+        String isWarGuarApplicable = normalizeWarGuarApplicable(request.getIsWarGuarApplicable());
+        boolean isApplicable = !"None".equals(isWarGuarApplicable);
+        String warGuarDetails = isApplicable && request.getWarGuarDetails() != null
+                && !request.getWarGuarDetails().isBlank()
+                ? request.getWarGuarDetails().trim()
+                : null;
+        Integer warGuarNoOfDays = isApplicable ? request.getWarGuarNoOfDays() : null;
+
         ItemSpecicationMap entity = ItemSpecicationMap.builder()
                 .bgId(bgId)
                 .buId(buId)
                 .itemMasterId(request.getItemMasterId())
                 .itemSpecId(request.getItemSpecId())
                 .sortOrder(request.getSortOrder())
+                .isWarGuarApplicable(isWarGuarApplicable)
+                .warGuarDetails(warGuarDetails)
+                .warGuarNoOfDays(warGuarNoOfDays)
                 .build();
         entity.setStatus(request.getStatus() != null ? request.getStatus() : 1);
         entity.setCreatedApp(AppConstants.APP_NAME);
@@ -105,6 +116,24 @@ public class ItemSpecicationMapServiceImpl implements ItemSpecicationMapService 
         }
         if (request.getSortOrder() != null) {
             existing.setSortOrder(request.getSortOrder());
+        }
+        if (request.getIsWarGuarApplicable() != null) {
+            String applicable = normalizeWarGuarApplicable(request.getIsWarGuarApplicable());
+            existing.setIsWarGuarApplicable(applicable);
+            if ("None".equals(applicable)) {
+                existing.setWarGuarDetails(null);
+                existing.setWarGuarNoOfDays(null);
+            }
+        }
+        if (!"None".equals(normalizeWarGuarApplicable(existing.getIsWarGuarApplicable()))) {
+            if (request.getWarGuarDetails() != null) {
+                existing.setWarGuarDetails(request.getWarGuarDetails().isBlank()
+                        ? null
+                        : request.getWarGuarDetails().trim());
+            }
+            if (request.getWarGuarNoOfDays() != null) {
+                existing.setWarGuarNoOfDays(request.getWarGuarNoOfDays());
+            }
         }
         if (request.getBgId() != null) {
             existing.setBgId(request.getBgId());
@@ -159,6 +188,12 @@ public class ItemSpecicationMapServiceImpl implements ItemSpecicationMapService 
                 .itemSpecId(entity.getItemSpecId())
                 .itemSpecName(specName)
                 .sortOrder(entity.getSortOrder())
+                .isWarGuarApplicable(
+                        entity.getIsWarGuarApplicable() == null || entity.getIsWarGuarApplicable().isBlank()
+                                ? "None"
+                                : entity.getIsWarGuarApplicable())
+                .warGuarDetails(entity.getWarGuarDetails())
+                .warGuarNoOfDays(entity.getWarGuarNoOfDays())
                 .status(entity.getStatus())
                 .createdUserId(entity.getCreatedUserId())
                 .createdUserName(cUserName)
@@ -173,5 +208,14 @@ public class ItemSpecicationMapServiceImpl implements ItemSpecicationMapService 
                 .updatedDatetime(entity.getUpdatedDatetime())
                 .updatedApp(entity.getUpdatedApp())
                 .build();
+    }
+
+    private String normalizeWarGuarApplicable(String value) {
+        if (value == null) return "None";
+        String trimmed = value.trim();
+        if ("Warranty".equalsIgnoreCase(trimmed)) return "Warranty";
+        if ("Guarantee".equalsIgnoreCase(trimmed)) return "Guarantee";
+        if ("None".equalsIgnoreCase(trimmed) || trimmed.isEmpty()) return "None";
+        throw new BadRequestException("isWarGuarApplicable must be Warranty, Guarantee, or None");
     }
 }

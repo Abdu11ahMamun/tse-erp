@@ -43,4 +43,13 @@ public class AssetBookItemSpec extends BaseEntity {
 
     @Column(name = "is_required")
     private Integer isRequired;
+
+    @Column(name = "is_war_guar_applicable", length = 20, columnDefinition = "VARCHAR(20) DEFAULT 'None'")
+    private String isWarGuarApplicable;
+
+    @Column(name = "war_guar_details", columnDefinition = "TEXT")
+    private String warGuarDetails;
+
+    @Column(name = "war_guar_no_of_days")
+    private Integer warGuarNoOfDays;
 }

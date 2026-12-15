@@ -18,6 +18,9 @@ public class ItemSpecicationMapDto {
     private Long itemSpecId;
     private String itemSpecName;
     private Integer sortOrder;
+    private String isWarGuarApplicable;
+    private String warGuarDetails;
+    private Integer warGuarNoOfDays;
     private Integer status;
 
     private Long createdUserId;

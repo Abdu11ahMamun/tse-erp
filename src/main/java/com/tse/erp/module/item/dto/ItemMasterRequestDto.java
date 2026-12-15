@@ -20,12 +20,6 @@ public class ItemMasterRequestDto {
     private Integer isAssetItem;
     private Integer isSalesItem;
     private String salesRateType;
-    private Integer salesWarranty;
-    private Integer salesGuarantee;
-    private String warrantyDays;
-    private String warrantyCriteria;
-    private String guaranteeDays;
-    private String guaranteeCriteria;
     private Integer isImportItem;
     private Integer isSetItem;
 
@@ -34,6 +28,7 @@ public class ItemMasterRequestDto {
     private BigDecimal depreciationRate;
     private String depreciationFrequency;
     private String assetNature;
+    private String assetNoPreFix;
     private Long assetOwnerId;
 
     private String hsCode;

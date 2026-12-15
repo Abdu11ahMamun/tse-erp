@@ -19,11 +19,21 @@ import com.tse.erp.module.asset.repository.AssetLocationRepository;
 import com.tse.erp.module.asset.repository.AssetLookupValueRepository;
 import com.tse.erp.module.asset.repository.AssetRemarksHistoryRepository;
 import com.tse.erp.module.asset.repository.DepriCategoryRepository;
+import com.tse.erp.exception.DuplicateResourceException;
+import com.tse.erp.module.item.entity.ItemMaster;
 import com.tse.erp.module.item.repository.ItemMasterRepository;
 import com.tse.erp.module.item.repository.ItemSpecificationRepository;
 import com.tse.erp.module.asset.service.impl.AssetBookRegisterServiceImpl;
 import com.tse.erp.module.hr.repository.DepartmentRepository;
 import com.tse.erp.module.hr.repository.EmployeeRepository;
+import com.tse.erp.module.item.repository.ItemStoreRepository;
+import com.tse.erp.module.purchase.entity.PurchaseMrr;
+import com.tse.erp.module.purchase.entity.PurchaseMrrDtls;
+import com.tse.erp.module.purchase.entity.PurchaseMrrSpecDtls;
+import com.tse.erp.module.purchase.repository.PurchaseMrrDtlsRepository;
+import com.tse.erp.module.purchase.repository.PurchaseMrrRepository;
+import com.tse.erp.module.purchase.repository.PurchaseMrrSpecDtlsRepository;
+import com.tse.erp.module.purchase.repository.PurchaseOrderRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -32,11 +42,14 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.*;
 
@@ -73,6 +86,16 @@ class AssetBookRegisterServiceTest {
     private AssetRemarksHistoryRepository assetRemarksHistoryRepository;
     @Mock
     private AssetLocationRepository assetLocationRepository;
+    @Mock
+    private ItemStoreRepository itemStoreRepository;
+    @Mock
+    private PurchaseMrrRepository purchaseMrrRepository;
+    @Mock
+    private PurchaseMrrDtlsRepository purchaseMrrDtlsRepository;
+    @Mock
+    private PurchaseMrrSpecDtlsRepository purchaseMrrSpecDtlsRepository;
+    @Mock
+    private PurchaseOrderRepository purchaseOrderRepository;
 
     @InjectMocks
     private AssetBookRegisterServiceImpl service;
@@ -197,5 +220,144 @@ class AssetBookRegisterServiceTest {
         assertThat(resSpec.getItemSpecName()).isEqualTo("Brand");
         assertThat(resSpec.getItemSpecValue()).isEqualTo("Apple");
         assertThat(resSpec.getIsRequired()).isEqualTo(1);
+    }
+
+    @Test
+    void createAssetBookRegistersFromMrr_populatesAllocationWarrantyGuaranteeAndSpecs() {
+        LocalDate mrDate = LocalDate.of(2026, 12, 12);
+        PurchaseMrr mrr = PurchaseMrr.builder()
+                .id(3L)
+                .bgId(1L)
+                .buId(1L)
+                .mrNo("MR-00003")
+                .mrDate(mrDate)
+                .purchaseOrderId(8L)
+                .poNo("PO-00002")
+                .itemStoreId(2L)
+                .supplierId(1L)
+                .challanNo("CH001")
+                .build();
+        when(purchaseMrrRepository.findById(3L)).thenReturn(Optional.of(mrr));
+        when(repository.existsByPurchaseMrrId(3L)).thenReturn(false);
+
+        PurchaseMrrDtls assetLine = PurchaseMrrDtls.builder()
+                .id(5L)
+                .bgId(1L)
+                .buId(1L)
+                .purchaseMrrId(3L)
+                .itemId(5L)
+                .qty(new BigDecimal("2.0000"))
+                .price(new BigDecimal("85000.0000"))
+                .build();
+        PurchaseMrrDtls nonAssetLine = PurchaseMrrDtls.builder()
+                .id(6L)
+                .bgId(1L)
+                .buId(1L)
+                .purchaseMrrId(3L)
+                .itemId(12L)
+                .qty(new BigDecimal("1.0000"))
+                .price(new BigDecimal("90.0000"))
+                .build();
+        when(purchaseMrrDtlsRepository.findByPurchaseMrrIdOrderByIdAsc(3L))
+                .thenReturn(List.of(assetLine, nonAssetLine));
+
+        ItemMaster laptop = ItemMaster.builder()
+                .id(5L)
+                .itemName("Laptop")
+                .isAssetItem(1)
+                .isSetItem(0)
+                .assetNoPreFix("LTP")
+                .assetOwnerId(3L)
+                .depriciationMethodId(1L)
+                .depreciationFrequency("Yearly")
+                .usefulLife(15)
+                .build();
+        ItemMaster tissue = ItemMaster.builder()
+                .id(12L)
+                .itemName("Tissue Box")
+                .isAssetItem(0)
+                .build();
+        when(itemMasterRepository.findById(5L)).thenReturn(Optional.of(laptop));
+        when(itemMasterRepository.findById(12L)).thenReturn(Optional.of(tissue));
+        when(depriCategoryRepository.existsById(1L)).thenReturn(true);
+        when(departmentRepository.existsById(3L)).thenReturn(true);
+
+        PurchaseMrrSpecDtls warSpec = PurchaseMrrSpecDtls.builder()
+                .id(67L)
+                .purchaseMrrDtlsId(5L)
+                .slNo(1)
+                .itemId(2L)
+                .itemSpecId(3L)
+                .itemSpecValue("15 Gb")
+                .isWarGuarApplicable("Warranty")
+                .warGuarDetails("2 years")
+                .warGuarNoOfDays(730)
+                .build();
+        PurchaseMrrSpecDtls guarSpec = PurchaseMrrSpecDtls.builder()
+                .id(69L)
+                .purchaseMrrDtlsId(5L)
+                .slNo(2)
+                .itemId(2L)
+                .itemSpecId(4L)
+                .itemSpecValue("2TB")
+                .isWarGuarApplicable("Guarantee")
+                .warGuarDetails("Replaceable")
+                .warGuarNoOfDays(90)
+                .build();
+        when(purchaseMrrSpecDtlsRepository.findByPurchaseMrrDtlsIdOrderBySlNoAscIdAsc(5L))
+                .thenReturn(List.of(warSpec, guarSpec));
+        when(repository.findByBuIdOrderByIdDesc(1L)).thenReturn(List.of(
+                AssetBookRegister.builder().id(10L).buId(1L).assetItemId(5L).assetNo("LTP001").build(),
+                AssetBookRegister.builder().id(11L).buId(1L).assetItemId(5L).assetNo("LTP002").build()
+        ));
+        when(repository.findByBuIdAndAssetNoIgnoreCase(eq(1L), any())).thenReturn(Collections.emptyList());
+
+        final long[] nextId = {100L};
+        when(repository.save(any(AssetBookRegister.class))).thenAnswer(inv -> {
+            AssetBookRegister arg = inv.getArgument(0);
+            arg.setId(nextId[0]++);
+            return arg;
+        });
+
+        List<AssetBookRegisterDto> created = service.createAssetBookRegistersFromMrr(3L);
+
+        assertThat(created).hasSize(2);
+        assertThat(created.get(0).getAssetNo()).isEqualTo("LTP003");
+        assertThat(created.get(1).getAssetNo()).isEqualTo("LTP004");
+
+        ArgumentCaptor<AssetBookRegister> captor = ArgumentCaptor.forClass(AssetBookRegister.class);
+        verify(repository, times(2)).save(captor.capture());
+        AssetBookRegister savedFirst = captor.getAllValues().get(0);
+        assertThat(savedFirst.getAllocationType()).isEqualTo("Store Based");
+        assertThat(savedFirst.getAllocationRefId()).isEqualTo(2L);
+        assertThat(savedFirst.getUsageStatus()).isEqualTo("Idle");
+        assertThat(savedFirst.getAssetCondition()).isEqualTo("New");
+        assertThat(savedFirst.getAssetStatus()).isEqualTo("In Stock");
+        assertThat(savedFirst.getAllocationDate()).isEqualTo(mrDate);
+
+        assertThat(savedFirst.getWarCoverage()).isEqualTo("Yes");
+        assertThat(savedFirst.getWarProviderType()).isEqualTo("Supplier");
+        assertThat(savedFirst.getWarProviderSupplierId()).isEqualTo(1L);
+        assertThat(savedFirst.getWarRefNo()).isEqualTo("CH001");
+        assertThat(savedFirst.getWarStatus()).isEqualTo("Active");
+
+        assertThat(savedFirst.getGuarCoverage()).isEqualTo("Yes");
+        assertThat(savedFirst.getGuarProviderType()).isEqualTo("Supplier");
+        assertThat(savedFirst.getGuarProviderSupplierId()).isEqualTo(1L);
+        assertThat(savedFirst.getGuarRefNo()).isEqualTo("CH001");
+        assertThat(savedFirst.getGuarStatus()).isEqualTo("Active");
+
+        verify(assetBookItemSpecRepository, times(2)).saveAll(any());
+    }
+
+    @Test
+    void createAssetBookRegistersFromMrr_throwsWhenAlreadyRegistered() {
+        PurchaseMrr mrr = PurchaseMrr.builder().id(3L).mrNo("MR-00003").build();
+        when(purchaseMrrRepository.findById(3L)).thenReturn(Optional.of(mrr));
+        when(repository.existsByPurchaseMrrId(3L)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.createAssetBookRegistersFromMrr(3L))
+                .isInstanceOf(DuplicateResourceException.class)
+                .hasMessageContaining("MR-00003");
     }
 }

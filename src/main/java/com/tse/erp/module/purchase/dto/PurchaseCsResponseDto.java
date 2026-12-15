@@ -2,6 +2,7 @@ package com.tse.erp.module.purchase.dto;
 
 import lombok.*;
 
+import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
@@ -11,7 +12,7 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class PurchaseMaterialRcvResponseDto {
+public class PurchaseCsResponseDto {
 
     private Long id;
     private Long bgId;
@@ -19,25 +20,27 @@ public class PurchaseMaterialRcvResponseDto {
     private Long buId;
     private String businessUnitName;
 
-    private LocalDate mrDate;
-    private String mrNo;
-    private Long mrBy;
-    private String mrByName;
-    private String referenceType;
-    private Long purchaseOrderId;
-    private String poNo;
+    private LocalDate csDate;
+    private String csNo;
     private Long itemStoreId;
     private String itemStoreName;
-    private String rack;
-    private String bin;
-    private Long supplierId;
-    private String supplierName;
-    private String supplierAddress;
-    private String challanNo;
-    private LocalDate challanDate;
-    private String gatePassNo;
-    private LocalDate gatePassDate;
+    private String referenceType;
+    private String purchaseReqId;
+    private String purchaseReqNo;
+    private String purchaseType;
+    private String modeOfPayment;
+    private String currency;
+    private BigDecimal rate;
+    private BigDecimal ttlAmountBeforeDiscount;
+    private BigDecimal discountPer;
+    private BigDecimal discountAmount;
+    private BigDecimal vatPer;
+    private BigDecimal vatAmount;
+    private BigDecimal deliveryCharge;
+    private BigDecimal othersAmount;
+    private BigDecimal netAmount;
     private String remarks;
+    private String csApprovalStatus;
     private Integer status;
 
     // Audit Info
@@ -55,5 +58,6 @@ public class PurchaseMaterialRcvResponseDto {
     private LocalDateTime updatedDatetime;
     private String updatedApp;
 
-    private List<PurchaseMaterialRcvDtlsDto> items;
+    private List<PurchaseCsItemDtlsDto> items;
+    private List<PurchaseCsItemSuppMapDto> supplierQuotations;
 }

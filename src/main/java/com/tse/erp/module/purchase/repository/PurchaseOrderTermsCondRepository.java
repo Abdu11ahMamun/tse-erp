@@ -16,8 +16,8 @@ public interface PurchaseOrderTermsCondRepository extends JpaRepository<Purchase
 
     Optional<PurchaseOrderTermsCond> findByBuIdAndTermConditionCodeIgnoreCase(Long buId, String termConditionCode);
 
-    @Query("SELECT COALESCE(MAX(t.slNo), 0) FROM PurchaseOrderTermsCond t WHERE t.buId = :buId")
-    Integer findMaxSlNoByBuId(@Param("buId") Long buId);
+    @Query("SELECT COALESCE(MAX(t.sortOrder), 0) FROM PurchaseOrderTermsCond t WHERE t.buId = :buId")
+    Integer findMaxSortOrderByBuId(@Param("buId") Long buId);
 
     @Query("SELECT t FROM PurchaseOrderTermsCond t WHERE " +
            "(:bgId IS NULL OR t.bgId = :bgId) AND " +
@@ -25,7 +25,7 @@ public interface PurchaseOrderTermsCondRepository extends JpaRepository<Purchase
            "(:code IS NULL OR LOWER(t.termConditionCode) LIKE LOWER(CONCAT('%', :code, '%'))) AND " +
            "(:termCondition IS NULL OR LOWER(t.termCondition) LIKE LOWER(CONCAT('%', :termCondition, '%'))) AND " +
            "(:status IS NULL OR t.status = :status) " +
-           "ORDER BY t.slNo ASC, t.id DESC")
+           "ORDER BY t.sortOrder ASC, t.id DESC")
     List<PurchaseOrderTermsCond> searchTermsCond(
             @Param("bgId") Long bgId,
             @Param("buId") Long buId,

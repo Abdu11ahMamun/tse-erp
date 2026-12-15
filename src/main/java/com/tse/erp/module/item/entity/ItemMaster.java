@@ -8,7 +8,13 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 @Entity
-@Table(name = "item_master")
+@Table(
+        name = "item_master",
+        uniqueConstraints = @UniqueConstraint(
+                name = "uk_item_master_asset_no_pre_fix",
+                columnNames = {"asset_no_pre_fix"}
+        )
+)
 @Getter
 @Setter
 @NoArgsConstructor
@@ -46,24 +52,6 @@ public class ItemMaster extends BaseEntity {
     @Column(name = "sales_rate_type", length = 30)
     private String salesRateType;
 
-    @Column(name = "sales_warranty", columnDefinition = "TINYINT DEFAULT 0")
-    private Integer salesWarranty;
-
-    @Column(name = "sales_guarantee", columnDefinition = "TINYINT DEFAULT 0")
-    private Integer salesGuarantee;
-
-    @Column(name = "warranty_days", length = 100)
-    private String warrantyDays;
-
-    @Column(name = "warranty_criteria", columnDefinition = "TEXT")
-    private String warrantyCriteria;
-
-    @Column(name = "guarantee_days", length = 100)
-    private String guaranteeDays;
-
-    @Column(name = "guarantee_criteria", columnDefinition = "TEXT")
-    private String guaranteeCriteria;
-
     @Column(name = "is_import_item", columnDefinition = "TINYINT DEFAULT 0")
     private Integer isImportItem;
 
@@ -85,6 +73,9 @@ public class ItemMaster extends BaseEntity {
 
     @Column(name = "asset_nature", length = 50)
     private String assetNature;
+
+    @Column(name = "asset_no_pre_fix", length = 50)
+    private String assetNoPreFix;
 
     // fk; table: hr_dept (via hr_dept_group.dept_id)
     @Column(name = "asset_owner_id")

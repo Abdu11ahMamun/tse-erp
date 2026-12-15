@@ -16,7 +16,7 @@ public class PurchaseOrderTermsCondResponseDto {
     private String groupName;
     private Long buId;
     private String businessUnitName;
-    private Integer slNo;
+    private Integer sortOrder;
     private String termConditionCode;
     private String termCondition;
     private Integer status;

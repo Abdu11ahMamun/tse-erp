@@ -20,6 +20,8 @@ public interface ItemMasterRepository extends JpaRepository<ItemMaster, Long> {
 
     Optional<ItemMaster> findByBuIdAndItemNameIgnoreCase(Long buId, String itemName);
 
+    Optional<ItemMaster> findByAssetNoPreFixIgnoreCase(String assetNoPreFix);
+
     @Query("SELECT m FROM ItemMaster m WHERE " +
            "(:bgId IS NULL OR m.bgId = :bgId) AND " +
            "(:buId IS NULL OR m.buId = :buId) AND " +

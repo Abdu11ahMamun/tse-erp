@@ -113,6 +113,28 @@ public class ItemMasterServiceImpl implements ItemMasterService {
         return false;
     }
 
+    private String validateAndNormalizeAssetNoPreFix(int isAsset, String rawAssetNoPreFix, Long excludeItemId) {
+        if (isAsset != 1) {
+            return null;
+        }
+        if (rawAssetNoPreFix == null || rawAssetNoPreFix.isEmpty()) {
+            throw new BadRequestException("Asset No (Prefix) is required");
+        }
+        if (rawAssetNoPreFix.length() > 50) {
+            throw new BadRequestException("Asset No (Prefix) cannot exceed 50 characters");
+        }
+        if (!rawAssetNoPreFix.matches("^[A-Z0-9]+$")) {
+            throw new BadRequestException(
+                    "Asset No (Prefix) must contain only capital letters and numbers with no spaces or special characters");
+        }
+        Optional<ItemMaster> existingByPrefix = itemMasterRepository.findByAssetNoPreFixIgnoreCase(rawAssetNoPreFix);
+        if (existingByPrefix.isPresent()
+                && (excludeItemId == null || !existingByPrefix.get().getId().equals(excludeItemId))) {
+            throw new DuplicateResourceException("Asset No (Prefix) '" + rawAssetNoPreFix + "' already exists");
+        }
+        return rawAssetNoPreFix;
+    }
+
     @Override
     public ItemMasterResponseDto getItemMasterById(Long id) {
         return toResponse(findItemMaster(id));
@@ -153,25 +175,13 @@ public class ItemMasterServiceImpl implements ItemMasterService {
                         ? request.getSalesRateType().trim()
                         : "Item wise")
                 : null;
-        int salesWarranty = isSales == 1 && request.getSalesWarranty() != null && request.getSalesWarranty() == 1 ? 1 : 0;
-        int salesGuarantee = isSales == 1 && request.getSalesGuarantee() != null && request.getSalesGuarantee() == 1 ? 1 : 0;
-        String warrantyDays = salesWarranty == 1 && request.getWarrantyDays() != null && !request.getWarrantyDays().isBlank()
-                ? request.getWarrantyDays().trim()
-                : null;
-        String warrantyCriteria = salesWarranty == 1 && request.getWarrantyCriteria() != null && !request.getWarrantyCriteria().isBlank()
-                ? request.getWarrantyCriteria().trim()
-                : null;
-        String guaranteeDays = salesGuarantee == 1 && request.getGuaranteeDays() != null && !request.getGuaranteeDays().isBlank()
-                ? request.getGuaranteeDays().trim()
-                : null;
-        String guaranteeCriteria = salesGuarantee == 1 && request.getGuaranteeCriteria() != null && !request.getGuaranteeCriteria().isBlank()
-                ? request.getGuaranteeCriteria().trim()
-                : null;
         String cleanStoreIds = cleanCommaIds(request.getItemStoreId());
         if (cleanStoreIds == null) {
             throw new BadRequestException("Item Store is required");
         }
         String cleanWarehouseIds = cleanCommaIds(request.getItemWarehouseId());
+
+        String assetNoPreFix = validateAndNormalizeAssetNoPreFix(isAsset, request.getAssetNoPreFix(), null);
 
         ItemMaster entity = ItemMaster.builder()
                 .bgId(request.getBgId())
@@ -182,12 +192,6 @@ public class ItemMasterServiceImpl implements ItemMasterService {
                 .isAssetItem(isAsset)
                 .isSalesItem(isSales)
                 .salesRateType(salesRateType)
-                .salesWarranty(salesWarranty)
-                .salesGuarantee(salesGuarantee)
-                .warrantyDays(warrantyDays)
-                .warrantyCriteria(warrantyCriteria)
-                .guaranteeDays(guaranteeDays)
-                .guaranteeCriteria(guaranteeCriteria)
                 .isImportItem(isImport)
                 .isSetItem(request.getIsSetItem() != null ? request.getIsSetItem() : 0)
                 .depriciationMethodId(isAsset == 1 ? request.getDepriciationMethodId() : null)
@@ -195,6 +199,7 @@ public class ItemMasterServiceImpl implements ItemMasterService {
                 .depreciationRate(isAsset == 1 ? request.getDepreciationRate() : null)
                 .depreciationFrequency(isAsset == 1 ? request.getDepreciationFrequency() : null)
                 .assetNature(isAsset == 1 ? request.getAssetNature() : null)
+                .assetNoPreFix(assetNoPreFix)
                 .assetOwnerId(isAsset == 1 ? request.getAssetOwnerId() : null)
                 .hsCode(isImport == 1 ? request.getHsCode() : null)
                 .vatRatePer(isImport == 1 ? request.getVatRatePer() : null)
@@ -265,20 +270,6 @@ public class ItemMasterServiceImpl implements ItemMasterService {
                         ? request.getSalesRateType().trim()
                         : "Item wise")
                 : null;
-        int salesWarranty = isSales == 1 && request.getSalesWarranty() != null && request.getSalesWarranty() == 1 ? 1 : 0;
-        int salesGuarantee = isSales == 1 && request.getSalesGuarantee() != null && request.getSalesGuarantee() == 1 ? 1 : 0;
-        String warrantyDays = salesWarranty == 1 && request.getWarrantyDays() != null && !request.getWarrantyDays().isBlank()
-                ? request.getWarrantyDays().trim()
-                : null;
-        String warrantyCriteria = salesWarranty == 1 && request.getWarrantyCriteria() != null && !request.getWarrantyCriteria().isBlank()
-                ? request.getWarrantyCriteria().trim()
-                : null;
-        String guaranteeDays = salesGuarantee == 1 && request.getGuaranteeDays() != null && !request.getGuaranteeDays().isBlank()
-                ? request.getGuaranteeDays().trim()
-                : null;
-        String guaranteeCriteria = salesGuarantee == 1 && request.getGuaranteeCriteria() != null && !request.getGuaranteeCriteria().isBlank()
-                ? request.getGuaranteeCriteria().trim()
-                : null;
         String cleanStoreIds = cleanCommaIds(request.getItemStoreId());
         if (cleanStoreIds == null) {
             throw new BadRequestException("Item Store is required");
@@ -293,19 +284,16 @@ public class ItemMasterServiceImpl implements ItemMasterService {
         existing.setIsAssetItem(isAsset);
         existing.setIsSalesItem(isSales);
         existing.setSalesRateType(salesRateType);
-        existing.setSalesWarranty(salesWarranty);
-        existing.setSalesGuarantee(salesGuarantee);
-        existing.setWarrantyDays(warrantyDays);
-        existing.setWarrantyCriteria(warrantyCriteria);
-        existing.setGuaranteeDays(guaranteeDays);
-        existing.setGuaranteeCriteria(guaranteeCriteria);
         existing.setIsImportItem(isImport);
         existing.setIsSetItem(request.getIsSetItem() != null ? request.getIsSetItem() : 0);
         existing.setDepriciationMethodId(isAsset == 1 ? request.getDepriciationMethodId() : null);
         existing.setUsefulLife(isAsset == 1 ? request.getUsefulLife() : null);
         existing.setDepreciationRate(isAsset == 1 ? request.getDepreciationRate() : null);
         existing.setDepreciationFrequency(isAsset == 1 ? request.getDepreciationFrequency() : null);
+        String assetNoPreFix = validateAndNormalizeAssetNoPreFix(isAsset, request.getAssetNoPreFix(), id);
+
         existing.setAssetNature(isAsset == 1 ? request.getAssetNature() : null);
+        existing.setAssetNoPreFix(assetNoPreFix);
         existing.setAssetOwnerId(isAsset == 1 ? request.getAssetOwnerId() : null);
         existing.setHsCode(isImport == 1 ? request.getHsCode() : null);
         existing.setVatRatePer(isImport == 1 ? request.getVatRatePer() : null);
@@ -376,18 +364,37 @@ public class ItemMasterServiceImpl implements ItemMasterService {
         for (int i = 0; i < specDtos.size(); i++) {
             ItemSpecicationMapDto dto = specDtos.get(i);
             if (dto.getItemSpecId() != null) {
+                String isWarGuarApplicable = normalizeWarGuarApplicable(dto.getIsWarGuarApplicable());
+                boolean isApplicable = !"None".equals(isWarGuarApplicable);
+                String warGuarDetails = isApplicable && dto.getWarGuarDetails() != null
+                        && !dto.getWarGuarDetails().isBlank()
+                        ? dto.getWarGuarDetails().trim()
+                        : null;
+                Integer warGuarNoOfDays = isApplicable ? dto.getWarGuarNoOfDays() : null;
                 ItemSpecicationMap specMap = ItemSpecicationMap.builder()
                         .bgId(entity.getBgId())
                         .buId(entity.getBuId())
                         .itemMasterId(entity.getId())
                         .itemSpecId(dto.getItemSpecId())
                         .sortOrder(dto.getSortOrder() != null ? dto.getSortOrder() : (i + 1))
+                        .isWarGuarApplicable(isWarGuarApplicable)
+                        .warGuarDetails(warGuarDetails)
+                        .warGuarNoOfDays(warGuarNoOfDays)
                         .build();
                 specMap.setStatus(dto.getStatus() != null ? dto.getStatus() : 1);
                 specMap.setCreatedApp(AppConstants.APP_NAME);
                 itemSpecicationMapRepository.save(specMap);
             }
         }
+    }
+
+    private String normalizeWarGuarApplicable(String value) {
+        if (value == null) return "None";
+        String trimmed = value.trim();
+        if ("Warranty".equalsIgnoreCase(trimmed)) return "Warranty";
+        if ("Guarantee".equalsIgnoreCase(trimmed)) return "Guarantee";
+        if ("None".equalsIgnoreCase(trimmed) || trimmed.isEmpty()) return "None";
+        throw new BadRequestException("isWarGuarApplicable must be Warranty, Guarantee, or None");
     }
 
     private void saveItemSets(ItemMaster entity, List<ItemMasterSetDto> setDtos) {
@@ -585,6 +592,12 @@ public class ItemMasterServiceImpl implements ItemMasterService {
                     .itemSpecId(sm.getItemSpecId())
                     .itemSpecName(specName)
                     .sortOrder(sm.getSortOrder())
+                    .isWarGuarApplicable(
+                            sm.getIsWarGuarApplicable() == null || sm.getIsWarGuarApplicable().isBlank()
+                                    ? "None"
+                                    : sm.getIsWarGuarApplicable())
+                    .warGuarDetails(sm.getWarGuarDetails())
+                    .warGuarNoOfDays(sm.getWarGuarNoOfDays())
                     .status(sm.getStatus())
                     .createdUserId(sm.getCreatedUserId())
                     .createdUserName(cUserName)
@@ -702,12 +715,6 @@ public class ItemMasterServiceImpl implements ItemMasterService {
                 .isAssetItem(entity.getIsAssetItem())
                 .isSalesItem(entity.getIsSalesItem())
                 .salesRateType(entity.getSalesRateType())
-                .salesWarranty(entity.getSalesWarranty())
-                .salesGuarantee(entity.getSalesGuarantee())
-                .warrantyDays(entity.getWarrantyDays())
-                .warrantyCriteria(entity.getWarrantyCriteria())
-                .guaranteeDays(entity.getGuaranteeDays())
-                .guaranteeCriteria(entity.getGuaranteeCriteria())
                 .isImportItem(entity.getIsImportItem())
                 .isSetItem(entity.getIsSetItem())
                 .depriciationMethodId(entity.getDepriciationMethodId())
@@ -716,6 +723,7 @@ public class ItemMasterServiceImpl implements ItemMasterService {
                 .depreciationRate(entity.getDepreciationRate())
                 .depreciationFrequency(entity.getDepreciationFrequency())
                 .assetNature(entity.getAssetNature())
+                .assetNoPreFix(entity.getAssetNoPreFix())
                 .assetOwnerId(entity.getAssetOwnerId())
                 .assetOwnerName(assetOwnerName)
                 .hsCode(entity.getHsCode())

@@ -10,7 +10,7 @@ import java.util.List;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class PurchaseMaterialRcvRequestDto {
+public class PurchaseMrrRequestDto {
 
     private Long bgId;
     private Long buId;
@@ -31,5 +31,5 @@ public class PurchaseMaterialRcvRequestDto {
     private LocalDate gatePassDate;
     private String remarks;
     private Integer status;
-    private List<PurchaseMaterialRcvDtlsDto> items;
+    private List<PurchaseMrrDtlsDto> items;
 }

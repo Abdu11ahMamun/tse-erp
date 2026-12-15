@@ -36,4 +36,13 @@ public class ItemSpecicationMap extends BaseEntity {
 
     @Column(name = "sort_order")
     private Integer sortOrder;
+
+    @Column(name = "is_war_guar_applicable", length = 20, columnDefinition = "VARCHAR(20) DEFAULT 'None'")
+    private String isWarGuarApplicable;
+
+    @Column(name = "war_guar_details", columnDefinition = "TEXT")
+    private String warGuarDetails;
+
+    @Column(name = "war_guar_no_of_days")
+    private Integer warGuarNoOfDays;
 }

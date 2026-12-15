@@ -87,7 +87,9 @@ public class GlobalExceptionHandler {
 
         String message = "Cannot delete or modify this record because it is referenced as a foreign key in another table.";
         String rootMsg = ex.getMostSpecificCause() != null ? ex.getMostSpecificCause().getMessage() : "";
-        if (rootMsg != null && rootMsg.toLowerCase().contains("afm_p_type_p_through_map")) {
+        if (rootMsg != null && rootMsg.toLowerCase().contains("uk_item_master_asset_no_pre_fix")) {
+            message = "Asset No (Prefix) already exists.";
+        } else if (rootMsg != null && rootMsg.toLowerCase().contains("afm_p_type_p_through_map")) {
             message = "Cannot delete this Lookup Value because it is already used in Payment Type to Payment Through Mapping.";
         } else if (rootMsg != null && rootMsg.toLowerCase().contains("afm_v_type_p_type_map")) {
             message = "Cannot delete this Lookup Value because it is already used in Voucher Type to Payment Type Mapping.";

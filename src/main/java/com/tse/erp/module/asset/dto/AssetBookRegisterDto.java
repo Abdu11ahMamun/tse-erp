@@ -33,7 +33,9 @@ public class AssetBookRegisterDto {
     private String assetStatus;
     private LocalDate allocationDate;
 
-    private String purchaseThrough;
+    private Long purchaseMrrId;
+    private String mrNo;
+    private Long purchaseOrderId;
     private String purchaseOrderNo;
     private Long supplierId;
     private LocalDate receivedDate;
@@ -43,9 +45,6 @@ public class AssetBookRegisterDto {
     private Long warProviderSupplierId;
     private String warRefNo;
     private String warTerms;
-    private Integer warMonths;
-    private LocalDate warStartDate;
-    private LocalDate warEndDate;
     private String warStatus;
 
     private String guarCoverage;
@@ -53,9 +52,6 @@ public class AssetBookRegisterDto {
     private Long guarProviderSupplierId;
     private String guarRefNo;
     private String guarTerms;
-    private Integer guarMonths;
-    private LocalDate guarStartDate;
-    private LocalDate guarEndDate;
     private String guarStatus;
 
     private BigDecimal assetValue;

@@ -3,6 +3,7 @@ package com.tse.erp.module.purchase.dto;
 import lombok.*;
 
 import java.math.BigDecimal;
+import java.time.LocalDate;
 import java.util.List;
 
 @Getter
@@ -22,6 +23,7 @@ public class PurchaseReqDtlsDto {
     private BigDecimal qty;
     private BigDecimal orderedQty;
     private BigDecimal remainingQty;
+    private LocalDate requiredDate;
     private String priority;
     private Integer status;
     private List<PurchaseReqSpecDtlsDto> specDtls;

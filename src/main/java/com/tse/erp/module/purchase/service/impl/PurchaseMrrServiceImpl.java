@@ -23,23 +23,23 @@ import com.tse.erp.module.item.repository.ItemMasterRepository;
 import com.tse.erp.module.item.repository.ItemSpecificationRepository;
 import com.tse.erp.module.item.repository.ItemStoreRepository;
 import com.tse.erp.module.item.repository.ItemUomRepository;
-import com.tse.erp.module.purchase.dto.PurchaseMaterialRcvDtlsDto;
-import com.tse.erp.module.purchase.dto.PurchaseMaterialRcvRequestDto;
-import com.tse.erp.module.purchase.dto.PurchaseMaterialRcvResponseDto;
-import com.tse.erp.module.purchase.dto.PurchaseMaterialRcvSpecDtlsDto;
-import com.tse.erp.module.purchase.entity.PurchaseMaterialRcv;
-import com.tse.erp.module.purchase.entity.PurchaseMaterialRcvDtls;
-import com.tse.erp.module.purchase.entity.PurchaseMaterialRcvSpecDtls;
+import com.tse.erp.module.purchase.dto.PurchaseMrrDtlsDto;
+import com.tse.erp.module.purchase.dto.PurchaseMrrRequestDto;
+import com.tse.erp.module.purchase.dto.PurchaseMrrResponseDto;
+import com.tse.erp.module.purchase.dto.PurchaseMrrSpecDtlsDto;
+import com.tse.erp.module.purchase.entity.PurchaseMrr;
+import com.tse.erp.module.purchase.entity.PurchaseMrrDtls;
+import com.tse.erp.module.purchase.entity.PurchaseMrrSpecDtls;
 import com.tse.erp.module.purchase.entity.PurchaseOrder;
 import com.tse.erp.module.purchase.entity.PurchaseOrderDtls;
 import com.tse.erp.module.purchase.entity.PurchaseOrderSpecDtls;
-import com.tse.erp.module.purchase.repository.PurchaseMaterialRcvDtlsRepository;
-import com.tse.erp.module.purchase.repository.PurchaseMaterialRcvRepository;
-import com.tse.erp.module.purchase.repository.PurchaseMaterialRcvSpecDtlsRepository;
+import com.tse.erp.module.purchase.repository.PurchaseMrrDtlsRepository;
+import com.tse.erp.module.purchase.repository.PurchaseMrrRepository;
+import com.tse.erp.module.purchase.repository.PurchaseMrrSpecDtlsRepository;
 import com.tse.erp.module.purchase.repository.PurchaseOrderDtlsRepository;
 import com.tse.erp.module.purchase.repository.PurchaseOrderRepository;
 import com.tse.erp.module.purchase.repository.PurchaseOrderSpecDtlsRepository;
-import com.tse.erp.module.purchase.service.PurchaseMaterialRcvService;
+import com.tse.erp.module.purchase.service.PurchaseMrrService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -53,11 +53,11 @@ import java.util.Optional;
 
 @Service
 @RequiredArgsConstructor
-public class PurchaseMaterialRcvServiceImpl implements PurchaseMaterialRcvService {
+public class PurchaseMrrServiceImpl implements PurchaseMrrService {
 
-    private final PurchaseMaterialRcvRepository purchaseMaterialRcvRepository;
-    private final PurchaseMaterialRcvDtlsRepository purchaseMaterialRcvDtlsRepository;
-    private final PurchaseMaterialRcvSpecDtlsRepository purchaseMaterialRcvSpecDtlsRepository;
+    private final PurchaseMrrRepository purchaseMrrRepository;
+    private final PurchaseMrrDtlsRepository purchaseMrrDtlsRepository;
+    private final PurchaseMrrSpecDtlsRepository purchaseMrrSpecDtlsRepository;
     private final PurchaseOrderRepository purchaseOrderRepository;
     private final PurchaseOrderDtlsRepository purchaseOrderDtlsRepository;
     private final PurchaseOrderSpecDtlsRepository purchaseOrderSpecDtlsRepository;
@@ -72,7 +72,7 @@ public class PurchaseMaterialRcvServiceImpl implements PurchaseMaterialRcvServic
     private final AfmSupplierInfoRepository afmSupplierInfoRepository;
 
     @Override
-    public List<PurchaseMaterialRcvResponseDto> getAllPurchaseMaterialRcvs(
+    public List<PurchaseMrrResponseDto> getAllPurchaseMrrs(
             Long bgId,
             Long buId,
             String mrNo,
@@ -83,16 +83,16 @@ public class PurchaseMaterialRcvServiceImpl implements PurchaseMaterialRcvServic
             Integer status) {
         String cleanMrNo = (mrNo != null && !mrNo.trim().isEmpty()) ? mrNo.trim() : null;
         String cleanRefType = (referenceType != null && !referenceType.trim().isEmpty()) ? referenceType.trim() : null;
-        return purchaseMaterialRcvRepository
-                .searchPurchaseMaterialRcvs(bgId, buId, cleanMrNo, mrBy, itemStoreId, supplierId, cleanRefType, status)
+        return purchaseMrrRepository
+                .searchPurchaseMrrs(bgId, buId, cleanMrNo, mrBy, itemStoreId, supplierId, cleanRefType, status)
                 .stream()
                 .map(this::toResponse)
                 .toList();
     }
 
     @Override
-    public PurchaseMaterialRcvResponseDto getPurchaseMaterialRcvById(Long id) {
-        return toResponse(findPurchaseMaterialRcv(id));
+    public PurchaseMrrResponseDto getPurchaseMrrById(Long id) {
+        return toResponse(findPurchaseMrr(id));
     }
 
     @Override
@@ -100,10 +100,10 @@ public class PurchaseMaterialRcvServiceImpl implements PurchaseMaterialRcvServic
         if (buId == null) {
             throw new BadRequestException("Business Unit ID is required to generate next Material Received No");
         }
-        long count = purchaseMaterialRcvRepository.countByBuId(buId);
+        long count = purchaseMrrRepository.countByBuId(buId);
         long next = count + 1;
         String code = String.format("MR-%05d", next);
-        while (purchaseMaterialRcvRepository.existsByBuIdAndMrNoIgnoreCase(buId, code)) {
+        while (purchaseMrrRepository.existsByBuIdAndMrNoIgnoreCase(buId, code)) {
             next++;
             code = String.format("MR-%05d", next);
         }
@@ -112,7 +112,7 @@ public class PurchaseMaterialRcvServiceImpl implements PurchaseMaterialRcvServic
 
     @Override
     @Transactional
-    public PurchaseMaterialRcvResponseDto createPurchaseMaterialRcv(PurchaseMaterialRcvRequestDto request) {
+    public PurchaseMrrResponseDto createPurchaseMrr(PurchaseMrrRequestDto request) {
         validateParents(request.getBgId(), request.getBuId());
 
         LocalDate mrDate = request.getMrDate();
@@ -127,7 +127,7 @@ public class PurchaseMaterialRcvServiceImpl implements PurchaseMaterialRcvServic
         if (mrNo.length() > 50) {
             throw new BadRequestException("Material Received No cannot exceed 50 characters");
         }
-        if (purchaseMaterialRcvRepository.existsByBuIdAndMrNoIgnoreCase(request.getBuId(), mrNo)) {
+        if (purchaseMrrRepository.existsByBuIdAndMrNoIgnoreCase(request.getBuId(), mrNo)) {
             throw new DuplicateResourceException(
                     "Material Received No '" + mrNo + "' already exists for this Business Unit");
         }
@@ -176,7 +176,7 @@ public class PurchaseMaterialRcvServiceImpl implements PurchaseMaterialRcvServic
         validateReferences(request.getMrBy(), resolvedItemStoreId, resolvedSupplierId);
         StatusUtil.validate(request.getStatus());
 
-        PurchaseMaterialRcv entity = PurchaseMaterialRcv.builder()
+        PurchaseMrr entity = PurchaseMrr.builder()
                 .bgId(request.getBgId())
                 .buId(request.getBuId())
                 .mrDate(mrDate)
@@ -200,7 +200,7 @@ public class PurchaseMaterialRcvServiceImpl implements PurchaseMaterialRcvServic
         entity.setStatus(request.getStatus() != null ? request.getStatus() : 1);
         entity.setCreatedApp(AppConstants.APP_NAME);
 
-        PurchaseMaterialRcv saved = purchaseMaterialRcvRepository.save(entity);
+        PurchaseMrr saved = purchaseMrrRepository.save(entity);
         if ("Purchase Order".equalsIgnoreCase(referenceType)
                 && (request.getItems() == null || request.getItems().isEmpty())) {
             throw new BadRequestException("Minimum one item must exist in Material Received Details");
@@ -213,8 +213,8 @@ public class PurchaseMaterialRcvServiceImpl implements PurchaseMaterialRcvServic
 
     @Override
     @Transactional
-    public PurchaseMaterialRcvResponseDto updatePurchaseMaterialRcv(Long id, PurchaseMaterialRcvRequestDto request) {
-        PurchaseMaterialRcv existing = findPurchaseMaterialRcv(id);
+    public PurchaseMrrResponseDto updatePurchaseMrr(Long id, PurchaseMrrRequestDto request) {
+        PurchaseMrr existing = findPurchaseMrr(id);
         validateParents(request.getBgId(), request.getBuId());
 
         LocalDate mrDate = request.getMrDate();
@@ -230,8 +230,8 @@ public class PurchaseMaterialRcvServiceImpl implements PurchaseMaterialRcvServic
             throw new BadRequestException("Material Received No cannot exceed 50 characters");
         }
 
-        Optional<PurchaseMaterialRcv> duplicate =
-                purchaseMaterialRcvRepository.findByBuIdAndMrNoIgnoreCase(request.getBuId(), mrNo);
+        Optional<PurchaseMrr> duplicate =
+                purchaseMrrRepository.findByBuIdAndMrNoIgnoreCase(request.getBuId(), mrNo);
         if (duplicate.isPresent() && !duplicate.get().getId().equals(id)) {
             throw new DuplicateResourceException(
                     "Material Received No '" + mrNo + "' already exists for this Business Unit");
@@ -278,8 +278,8 @@ public class PurchaseMaterialRcvServiceImpl implements PurchaseMaterialRcvServic
             throw new BadRequestException("Item Store is required");
         }
 
-        List<PurchaseMaterialRcvDtls> existingSavedDtls =
-                purchaseMaterialRcvDtlsRepository.findByPurchaseMaterialRcvIdOrderByIdAsc(id);
+        List<PurchaseMrrDtls> existingSavedDtls =
+                purchaseMrrDtlsRepository.findByPurchaseMrrIdOrderByIdAsc(id);
         boolean hasSavedPoItems = existingSavedDtls.stream()
                 .anyMatch(d -> d.getPurchaseOrderDtlsId() != null);
         if (hasSavedPoItems) {
@@ -321,7 +321,7 @@ public class PurchaseMaterialRcvServiceImpl implements PurchaseMaterialRcvServic
         }
         existing.setUpdatedApp(AppConstants.APP_NAME);
 
-        PurchaseMaterialRcv saved = purchaseMaterialRcvRepository.save(existing);
+        PurchaseMrr saved = purchaseMrrRepository.save(existing);
         if ("Purchase Order".equalsIgnoreCase(referenceType)
                 && request.getItems() != null && request.getItems().isEmpty()) {
             throw new BadRequestException("Minimum one item must exist in Material Received Details");
@@ -335,20 +335,20 @@ public class PurchaseMaterialRcvServiceImpl implements PurchaseMaterialRcvServic
 
     @Override
     @Transactional
-    public void deletePurchaseMaterialRcv(Long id) {
-        PurchaseMaterialRcv existing = findPurchaseMaterialRcv(id);
+    public void deletePurchaseMrr(Long id) {
+        PurchaseMrr existing = findPurchaseMrr(id);
         deleteItemsAndSpecs(existing.getId());
-        purchaseMaterialRcvRepository.delete(existing);
+        purchaseMrrRepository.delete(existing);
     }
 
     @Override
     @Transactional
-    public PurchaseMaterialRcvResponseDto updatePurchaseMaterialRcvItem(
-            Long purchaseMaterialRcvId, Long dtlsId, PurchaseMaterialRcvDtlsDto itemDto) {
-        PurchaseMaterialRcv parent = findPurchaseMaterialRcv(purchaseMaterialRcvId);
-        PurchaseMaterialRcvDtls existing = purchaseMaterialRcvDtlsRepository.findById(dtlsId)
-                .orElseThrow(() -> new ResourceNotFoundException("PurchaseMaterialRcvDtls not found with id: " + dtlsId));
-        if (!existing.getPurchaseMaterialRcvId().equals(purchaseMaterialRcvId)) {
+    public PurchaseMrrResponseDto updatePurchaseMrrItem(
+            Long purchaseMrrId, Long dtlsId, PurchaseMrrDtlsDto itemDto) {
+        PurchaseMrr parent = findPurchaseMrr(purchaseMrrId);
+        PurchaseMrrDtls existing = purchaseMrrDtlsRepository.findById(dtlsId)
+                .orElseThrow(() -> new ResourceNotFoundException("PurchaseMrrDtls not found with id: " + dtlsId));
+        if (!existing.getPurchaseMrrId().equals(purchaseMrrId)) {
             throw new BadRequestException("Item does not belong to this Material Received record");
         }
         if (itemDto == null || itemDto.getQty() == null || itemDto.getQty().compareTo(BigDecimal.ZERO) <= 0) {
@@ -366,7 +366,7 @@ public class PurchaseMaterialRcvServiceImpl implements PurchaseMaterialRcvServic
                     .orElseThrow(() -> new ResourceNotFoundException(
                             "PurchaseOrderDtls not found with id: " + existing.getPurchaseOrderDtlsId()));
             BigDecimal poQty = poDtls.getQty() != null ? poDtls.getQty() : BigDecimal.ZERO;
-            BigDecimal alreadyReceived = purchaseMaterialRcvDtlsRepository
+            BigDecimal alreadyReceived = purchaseMrrDtlsRepository
                     .sumReceivedQtyByPurchaseOrderDtlsIdExcluding(poDtls.getId(), existing.getId());
             if (alreadyReceived == null) alreadyReceived = BigDecimal.ZERO;
             BigDecimal available = poQty.subtract(alreadyReceived);
@@ -387,49 +387,57 @@ public class PurchaseMaterialRcvServiceImpl implements PurchaseMaterialRcvServic
         if (totalPrice.compareTo(BigDecimal.ZERO) <= 0) {
             throw new BadRequestException("Total Price must be greater than 0");
         }
+        if (itemDto.getItemSpecification() != null) {
+            existing.setItemSpecification(trimOrNull(itemDto.getItemSpecification(), 1000, "Item Specification"));
+        }
         existing.setQty(qty);
         existing.setBalanceQty(balanceQty);
         existing.setPrice(price);
         existing.setTotalPrice(totalPrice);
         existing.setUpdatedApp(AppConstants.APP_NAME);
-        purchaseMaterialRcvDtlsRepository.save(existing);
+        PurchaseMrrDtls savedDtls = purchaseMrrDtlsRepository.save(existing);
+
+        if (itemDto.getSpecDtls() != null) {
+            purchaseMrrSpecDtlsRepository.deleteByPurchaseMrrDtlsId(savedDtls.getId());
+            saveSpecDtlsForItem(parent, savedDtls.getId(), existing.getItemId(), itemDto.getSpecDtls());
+        }
 
         return toResponse(parent);
     }
 
     @Override
     @Transactional
-    public PurchaseMaterialRcvResponseDto deletePurchaseMaterialRcvItem(Long purchaseMaterialRcvId, Long dtlsId) {
-        PurchaseMaterialRcv parent = findPurchaseMaterialRcv(purchaseMaterialRcvId);
-        PurchaseMaterialRcvDtls existing = purchaseMaterialRcvDtlsRepository.findById(dtlsId)
-                .orElseThrow(() -> new ResourceNotFoundException("PurchaseMaterialRcvDtls not found with id: " + dtlsId));
-        if (!existing.getPurchaseMaterialRcvId().equals(purchaseMaterialRcvId)) {
+    public PurchaseMrrResponseDto deletePurchaseMrrItem(Long purchaseMrrId, Long dtlsId) {
+        PurchaseMrr parent = findPurchaseMrr(purchaseMrrId);
+        PurchaseMrrDtls existing = purchaseMrrDtlsRepository.findById(dtlsId)
+                .orElseThrow(() -> new ResourceNotFoundException("PurchaseMrrDtls not found with id: " + dtlsId));
+        if (!existing.getPurchaseMrrId().equals(purchaseMrrId)) {
             throw new BadRequestException("Item does not belong to this Material Received record");
         }
-        List<PurchaseMaterialRcvDtls> allDtls =
-                purchaseMaterialRcvDtlsRepository.findByPurchaseMaterialRcvIdOrderByIdAsc(purchaseMaterialRcvId);
+        List<PurchaseMrrDtls> allDtls =
+                purchaseMrrDtlsRepository.findByPurchaseMrrIdOrderByIdAsc(purchaseMrrId);
         if (allDtls.size() <= 1) {
             throw new BadRequestException("Minimum one item must remain in Material Received Details");
         }
-        purchaseMaterialRcvSpecDtlsRepository.deleteByPurchaseMaterialRcvDtlsId(dtlsId);
-        purchaseMaterialRcvDtlsRepository.delete(existing);
+        purchaseMrrSpecDtlsRepository.deleteByPurchaseMrrDtlsId(dtlsId);
+        purchaseMrrDtlsRepository.delete(existing);
         return toResponse(parent);
     }
 
-    private void deleteItemsAndSpecs(Long purchaseMaterialRcvId) {
-        List<PurchaseMaterialRcvDtls> dtlsList =
-                purchaseMaterialRcvDtlsRepository.findByPurchaseMaterialRcvIdOrderByIdAsc(purchaseMaterialRcvId);
-        for (PurchaseMaterialRcvDtls dtls : dtlsList) {
-            purchaseMaterialRcvSpecDtlsRepository.deleteByPurchaseMaterialRcvDtlsId(dtls.getId());
+    private void deleteItemsAndSpecs(Long purchaseMrrId) {
+        List<PurchaseMrrDtls> dtlsList =
+                purchaseMrrDtlsRepository.findByPurchaseMrrIdOrderByIdAsc(purchaseMrrId);
+        for (PurchaseMrrDtls dtls : dtlsList) {
+            purchaseMrrSpecDtlsRepository.deleteByPurchaseMrrDtlsId(dtls.getId());
         }
-        purchaseMaterialRcvDtlsRepository.deleteByPurchaseMaterialRcvId(purchaseMaterialRcvId);
+        purchaseMrrDtlsRepository.deleteByPurchaseMrrId(purchaseMrrId);
     }
 
-    private void saveItemsAndSpecs(PurchaseMaterialRcv parent, List<PurchaseMaterialRcvDtlsDto> items) {
+    private void saveItemsAndSpecs(PurchaseMrr parent, List<PurchaseMrrDtlsDto> items) {
         if (items == null || items.isEmpty()) {
             return;
         }
-        for (PurchaseMaterialRcvDtlsDto itemDto : items) {
+        for (PurchaseMrrDtlsDto itemDto : items) {
             if (itemDto == null || itemDto.getItemId() == null) continue;
             if (!itemMasterRepository.existsById(itemDto.getItemId())) {
                 throw new ResourceNotFoundException("Item not found with id: " + itemDto.getItemId());
@@ -450,7 +458,7 @@ public class PurchaseMaterialRcvServiceImpl implements PurchaseMaterialRcvServic
                         .orElseThrow(() -> new ResourceNotFoundException(
                                 "PurchaseOrderDtls not found with id: " + itemDto.getPurchaseOrderDtlsId()));
                 BigDecimal poQty = poDtls.getQty() != null ? poDtls.getQty() : BigDecimal.ZERO;
-                BigDecimal alreadyReceived = purchaseMaterialRcvDtlsRepository
+                BigDecimal alreadyReceived = purchaseMrrDtlsRepository
                         .sumReceivedQtyByPurchaseOrderDtlsIdExcludingMr(poDtls.getId(), parent.getId());
                 if (alreadyReceived == null) alreadyReceived = BigDecimal.ZERO;
                 BigDecimal available = poQty.subtract(alreadyReceived);
@@ -478,10 +486,10 @@ public class PurchaseMaterialRcvServiceImpl implements PurchaseMaterialRcvServic
                 throw new BadRequestException("Total Price must be greater than 0");
             }
 
-            PurchaseMaterialRcvDtls dtls = PurchaseMaterialRcvDtls.builder()
+            PurchaseMrrDtls dtls = PurchaseMrrDtls.builder()
                     .bgId(parent.getBgId())
                     .buId(parent.getBuId())
-                    .purchaseMaterialRcvId(parent.getId())
+                    .purchaseMrrId(parent.getId())
                     .purchaseOrderDtlsId(itemDto.getPurchaseOrderDtlsId())
                     .itemId(itemDto.getItemId())
                     .itemSpecification(specSummary)
@@ -493,52 +501,89 @@ public class PurchaseMaterialRcvServiceImpl implements PurchaseMaterialRcvServic
                     .build();
             dtls.setStatus(itemDto.getStatus() != null ? itemDto.getStatus() : 1);
             dtls.setCreatedApp(AppConstants.APP_NAME);
-            PurchaseMaterialRcvDtls savedDtls = purchaseMaterialRcvDtlsRepository.save(dtls);
+            PurchaseMrrDtls savedDtls = purchaseMrrDtlsRepository.save(dtls);
 
-            List<PurchaseMaterialRcvSpecDtlsDto> specDtos = itemDto.getSpecDtls();
+            List<PurchaseMrrSpecDtlsDto> specDtos = itemDto.getSpecDtls();
             if ((specDtos == null || specDtos.isEmpty()) && poDtls != null) {
                 List<PurchaseOrderSpecDtls> poSpecs =
                         purchaseOrderSpecDtlsRepository.findByPurchaseOrderDtlsIdOrderBySlNoAscIdAsc(poDtls.getId());
                 int sl = 1;
                 for (PurchaseOrderSpecDtls poSpec : poSpecs) {
-                    PurchaseMaterialRcvSpecDtls specEntity = PurchaseMaterialRcvSpecDtls.builder()
+                    String isWarGuarApplicable = normalizeWarGuarApplicable(poSpec.getIsWarGuarApplicable());
+                    boolean isApplicable = !"None".equals(isWarGuarApplicable);
+                    String warGuarDetails = isApplicable && poSpec.getWarGuarDetails() != null
+                            && !poSpec.getWarGuarDetails().isBlank()
+                            ? poSpec.getWarGuarDetails().trim()
+                            : null;
+                    Integer warGuarNoOfDays = isApplicable ? poSpec.getWarGuarNoOfDays() : null;
+                    PurchaseMrrSpecDtls specEntity = PurchaseMrrSpecDtls.builder()
                             .bgId(parent.getBgId())
                             .buId(parent.getBuId())
-                            .purchaseMaterialRcvDtlsId(savedDtls.getId())
+                            .purchaseMrrDtlsId(savedDtls.getId())
                             .slNo(poSpec.getSlNo() != null ? poSpec.getSlNo() : sl)
                             .itemId(poSpec.getItemId() != null ? poSpec.getItemId() : itemDto.getItemId())
                             .itemSpecId(poSpec.getItemSpecId())
                             .itemSpecValue(poSpec.getItemSpecValue())
+                            .isWarGuarApplicable(isWarGuarApplicable)
+                            .warGuarDetails(warGuarDetails)
+                            .warGuarNoOfDays(warGuarNoOfDays)
                             .build();
                     specEntity.setStatus(1);
                     specEntity.setCreatedApp(AppConstants.APP_NAME);
-                    purchaseMaterialRcvSpecDtlsRepository.save(specEntity);
+                    purchaseMrrSpecDtlsRepository.save(specEntity);
                     sl++;
                 }
             } else if (specDtos != null && !specDtos.isEmpty()) {
-                int sl = 1;
-                for (PurchaseMaterialRcvSpecDtlsDto sDto : specDtos) {
-                    if (sDto == null) continue;
-                    PurchaseMaterialRcvSpecDtls specEntity = PurchaseMaterialRcvSpecDtls.builder()
-                            .bgId(parent.getBgId())
-                            .buId(parent.getBuId())
-                            .purchaseMaterialRcvDtlsId(savedDtls.getId())
-                            .slNo(sDto.getSlNo() != null ? sDto.getSlNo() : sl)
-                            .itemId(sDto.getItemId() != null ? sDto.getItemId() : itemDto.getItemId())
-                            .itemSpecId(sDto.getItemSpecId())
-                            .itemSpecValue(trimOrNull(sDto.getItemSpecValue(), 500, "Specification Value"))
-                            .build();
-                    specEntity.setStatus(sDto.getStatus() != null ? sDto.getStatus() : 1);
-                    specEntity.setCreatedApp(AppConstants.APP_NAME);
-                    purchaseMaterialRcvSpecDtlsRepository.save(specEntity);
-                    sl++;
-                }
+                saveSpecDtlsForItem(parent, savedDtls.getId(), itemDto.getItemId(), specDtos);
             }
         }
     }
 
-    private PurchaseMaterialRcv findPurchaseMaterialRcv(Long id) {
-        return purchaseMaterialRcvRepository.findById(id)
+    private void saveSpecDtlsForItem(
+            PurchaseMrr parent, Long mrrDtlsId, Long fallbackItemId, List<PurchaseMrrSpecDtlsDto> specDtos) {
+        if (specDtos == null || specDtos.isEmpty()) {
+            return;
+        }
+        int sl = 1;
+        for (PurchaseMrrSpecDtlsDto sDto : specDtos) {
+            if (sDto == null) continue;
+            String isWarGuarApplicable = normalizeWarGuarApplicable(sDto.getIsWarGuarApplicable());
+            boolean isApplicable = !"None".equals(isWarGuarApplicable);
+            String warGuarDetails = isApplicable && sDto.getWarGuarDetails() != null
+                    && !sDto.getWarGuarDetails().isBlank()
+                    ? sDto.getWarGuarDetails().trim()
+                    : null;
+            Integer warGuarNoOfDays = isApplicable ? sDto.getWarGuarNoOfDays() : null;
+            PurchaseMrrSpecDtls specEntity = PurchaseMrrSpecDtls.builder()
+                    .bgId(parent.getBgId())
+                    .buId(parent.getBuId())
+                    .purchaseMrrDtlsId(mrrDtlsId)
+                    .slNo(sDto.getSlNo() != null ? sDto.getSlNo() : sl)
+                    .itemId(sDto.getItemId() != null ? sDto.getItemId() : fallbackItemId)
+                    .itemSpecId(sDto.getItemSpecId())
+                    .itemSpecValue(trimOrNull(sDto.getItemSpecValue(), 500, "Specification Value"))
+                    .isWarGuarApplicable(isWarGuarApplicable)
+                    .warGuarDetails(warGuarDetails)
+                    .warGuarNoOfDays(warGuarNoOfDays)
+                    .build();
+            specEntity.setStatus(sDto.getStatus() != null ? sDto.getStatus() : 1);
+            specEntity.setCreatedApp(AppConstants.APP_NAME);
+            purchaseMrrSpecDtlsRepository.save(specEntity);
+            sl++;
+        }
+    }
+
+    private String normalizeWarGuarApplicable(String value) {
+        if (value == null) return "None";
+        String trimmed = value.trim();
+        if ("Warranty".equalsIgnoreCase(trimmed)) return "Warranty";
+        if ("Guarantee".equalsIgnoreCase(trimmed)) return "Guarantee";
+        if ("None".equalsIgnoreCase(trimmed) || trimmed.isEmpty()) return "None";
+        throw new BadRequestException("isWarGuarApplicable must be Warranty, Guarantee, or None");
+    }
+
+    private PurchaseMrr findPurchaseMrr(Long id) {
+        return purchaseMrrRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException("Material Received record not found with id: " + id));
     }
 
@@ -620,14 +665,16 @@ public class PurchaseMaterialRcvServiceImpl implements PurchaseMaterialRcvServic
         return !name.isEmpty() ? name : code;
     }
 
-    private List<PurchaseMaterialRcvDtlsDto> mapItemsToDto(Long purchaseMaterialRcvId) {
-        List<PurchaseMaterialRcvDtls> dtlsList =
-                purchaseMaterialRcvDtlsRepository.findByPurchaseMaterialRcvIdOrderByIdAsc(purchaseMaterialRcvId);
-        List<PurchaseMaterialRcvDtlsDto> result = new ArrayList<>();
-        for (PurchaseMaterialRcvDtls d : dtlsList) {
-            String itemName = d.getItemId() != null
-                    ? itemMasterRepository.findById(d.getItemId()).map(this::formatItem).orElse(null)
-                    : null;
+    private List<PurchaseMrrDtlsDto> mapItemsToDto(Long purchaseMrrId) {
+        List<PurchaseMrrDtls> dtlsList =
+                purchaseMrrDtlsRepository.findByPurchaseMrrIdOrderByIdAsc(purchaseMrrId);
+        List<PurchaseMrrDtlsDto> result = new ArrayList<>();
+        for (PurchaseMrrDtls d : dtlsList) {
+            Optional<ItemMaster> itemOpt = d.getItemId() != null
+                    ? itemMasterRepository.findById(d.getItemId())
+                    : Optional.empty();
+            String itemName = itemOpt.map(this::formatItem).orElse(null);
+            Integer isAssetItem = itemOpt.map(ItemMaster::getIsAssetItem).orElse(null);
             String uomName = d.getItemUomId() != null
                     ? itemUomRepository.findById(d.getItemUomId()).map(ItemUom::getUnitName).orElse(null)
                     : null;
@@ -640,7 +687,7 @@ public class PurchaseMaterialRcvServiceImpl implements PurchaseMaterialRcvServic
                 if (poDtlsOpt.isPresent()) {
                     PurchaseOrderDtls poDtls = poDtlsOpt.get();
                     poQty = poDtls.getQty() != null ? poDtls.getQty() : BigDecimal.ZERO;
-                    BigDecimal otherReceived = purchaseMaterialRcvDtlsRepository
+                    BigDecimal otherReceived = purchaseMrrDtlsRepository
                             .sumReceivedQtyByPurchaseOrderDtlsIdExcluding(poDtls.getId(), d.getId());
                     if (otherReceived == null) otherReceived = BigDecimal.ZERO;
                     availableQty = poQty.subtract(otherReceived).max(BigDecimal.ZERO);
@@ -652,35 +699,42 @@ public class PurchaseMaterialRcvServiceImpl implements PurchaseMaterialRcvServic
                 }
             }
 
-            List<PurchaseMaterialRcvSpecDtls> specs =
-                    purchaseMaterialRcvSpecDtlsRepository.findByPurchaseMaterialRcvDtlsIdOrderBySlNoAscIdAsc(d.getId());
-            List<PurchaseMaterialRcvSpecDtlsDto> specDtos = specs.stream().map(s -> {
+            List<PurchaseMrrSpecDtls> specs =
+                    purchaseMrrSpecDtlsRepository.findByPurchaseMrrDtlsIdOrderBySlNoAscIdAsc(d.getId());
+            List<PurchaseMrrSpecDtlsDto> specDtos = specs.stream().map(s -> {
                 String specItemName = s.getItemId() != null
                         ? itemMasterRepository.findById(s.getItemId()).map(ItemMaster::getItemName).orElse(null)
                         : null;
                 String specName = s.getItemSpecId() != null
                         ? itemSpecificationRepository.findById(s.getItemSpecId()).map(ItemSpecification::getSpecName).orElse(null)
                         : null;
-                return PurchaseMaterialRcvSpecDtlsDto.builder()
+                return PurchaseMrrSpecDtlsDto.builder()
                         .id(s.getId())
-                        .purchaseMaterialRcvDtlsId(s.getPurchaseMaterialRcvDtlsId())
+                        .purchaseMrrDtlsId(s.getPurchaseMrrDtlsId())
                         .slNo(s.getSlNo())
                         .itemId(s.getItemId())
                         .itemName(specItemName)
                         .itemSpecId(s.getItemSpecId())
                         .itemSpecName(specName)
                         .itemSpecValue(s.getItemSpecValue())
+                        .isWarGuarApplicable(
+                                s.getIsWarGuarApplicable() == null || s.getIsWarGuarApplicable().isBlank()
+                                        ? "None"
+                                        : s.getIsWarGuarApplicable())
+                        .warGuarDetails(s.getWarGuarDetails())
+                        .warGuarNoOfDays(s.getWarGuarNoOfDays())
                         .status(s.getStatus())
                         .build();
             }).toList();
 
-            result.add(PurchaseMaterialRcvDtlsDto.builder()
+            result.add(PurchaseMrrDtlsDto.builder()
                     .id(d.getId())
-                    .purchaseMaterialRcvId(d.getPurchaseMaterialRcvId())
+                    .purchaseMrrId(d.getPurchaseMrrId())
                     .purchaseOrderDtlsId(d.getPurchaseOrderDtlsId())
                     .purchaseOrderNo(itemPoNo)
                     .itemId(d.getItemId())
                     .itemName(itemName)
+                    .isAssetItem(isAssetItem)
                     .itemSpecification(d.getItemSpecification())
                     .itemUomId(d.getItemUomId())
                     .itemUomName(uomName)
@@ -697,7 +751,7 @@ public class PurchaseMaterialRcvServiceImpl implements PurchaseMaterialRcvServic
         return result;
     }
 
-    private PurchaseMaterialRcvResponseDto toResponse(PurchaseMaterialRcv entity) {
+    private PurchaseMrrResponseDto toResponse(PurchaseMrr entity) {
         String groupName = entity.getBgId() != null
                 ? businessGroupRepository.findById(entity.getBgId()).map(BusinessGroup::getGroupName).orElse(null)
                 : null;
@@ -733,7 +787,7 @@ public class PurchaseMaterialRcvServiceImpl implements PurchaseMaterialRcvServic
                 ? employeeRepository.findById(entity.getUpdatedEmpId()).map(this::formatEmployee).orElse(null)
                 : null;
 
-        return PurchaseMaterialRcvResponseDto.builder()
+        return PurchaseMrrResponseDto.builder()
                 .id(entity.getId())
                 .bgId(entity.getBgId())
                 .groupName(groupName)

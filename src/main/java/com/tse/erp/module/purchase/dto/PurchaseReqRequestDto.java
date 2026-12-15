@@ -14,7 +14,6 @@ public class PurchaseReqRequestDto {
     private Long bgId;
     private Long buId;
     private LocalDate prDate;
-    private LocalDate requiredDate;
     private String prNo;
     private Long prBy;
     private Long itemStoreId;

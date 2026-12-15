@@ -22,4 +22,7 @@ public class AssetBookItemSpecDto {
     private String itemSpecName;
     private String itemSpecValue;
     private Integer isRequired;
+    private String isWarGuarApplicable;
+    private String warGuarDetails;
+    private Integer warGuarNoOfDays;
 }

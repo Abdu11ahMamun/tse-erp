@@ -26,8 +26,8 @@ public class PurchaseOrderTermsCond extends BaseEntity {
     @Column(name = "bu_id", nullable = false)
     private Long buId;
 
-    @Column(name = "sl_no")
-    private Integer slNo;
+    @Column(name = "sort_order")
+    private Integer sortOrder;
 
     @Column(name = "term_condition_code", length = 100)
     private String termConditionCode;

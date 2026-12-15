@@ -5,13 +5,13 @@ import jakarta.persistence.*;
 import lombok.*;
 
 @Entity
-@Table(name = "purchase_material_rcv_spec_dtls")
+@Table(name = "purchase_mrr_spec_dtls")
 @Getter
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class PurchaseMaterialRcvSpecDtls extends BaseEntity {
+public class PurchaseMrrSpecDtls extends BaseEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
@@ -26,9 +26,9 @@ public class PurchaseMaterialRcvSpecDtls extends BaseEntity {
     @Column(name = "bu_id", nullable = false)
     private Long buId;
 
-    // fk; table: purchase_material_rcv_dtls
-    @Column(name = "purchase_material_rcv_dtls_id", nullable = false)
-    private Long purchaseMaterialRcvDtlsId;
+    // fk; table: purchase_mrr_dtls
+    @Column(name = "purchase_mrr_dtls_id", nullable = false)
+    private Long purchaseMrrDtlsId;
 
     @Column(name = "sl_no")
     private Integer slNo;
@@ -43,4 +43,13 @@ public class PurchaseMaterialRcvSpecDtls extends BaseEntity {
 
     @Column(name = "item_spec_value", length = 500)
     private String itemSpecValue;
+
+    @Column(name = "is_war_guar_applicable", length = 20, columnDefinition = "VARCHAR(20) DEFAULT 'None'")
+    private String isWarGuarApplicable;
+
+    @Column(name = "war_guar_details", columnDefinition = "TEXT")
+    private String warGuarDetails;
+
+    @Column(name = "war_guar_no_of_days")
+    private Integer warGuarNoOfDays;
 }

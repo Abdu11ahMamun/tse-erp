@@ -35,6 +35,14 @@ public class AssetBookRegisterController {
                 .body(service.createAssetBookRegister(dto));
     }
 
+    @PostMapping("/from-mrr/{purchaseMrrId}")
+    public ResponseEntity<List<AssetBookRegisterDto>> createFromMrr(
+            @PathVariable Long purchaseMrrId) {
+        return ResponseEntity
+                .status(HttpStatus.CREATED)
+                .body(service.createAssetBookRegistersFromMrr(purchaseMrrId));
+    }
+
     @PutMapping("/{id}")
     public ResponseEntity<AssetBookRegisterDto> update(
             @PathVariable Long id,

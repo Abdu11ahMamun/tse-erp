@@ -7,13 +7,13 @@ import lombok.*;
 import java.time.LocalDate;
 
 @Entity
-@Table(name = "purchase_material_rcv")
+@Table(name = "purchase_mrr")
 @Getter
 @Setter
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class PurchaseMaterialRcv extends BaseEntity {
+public class PurchaseMrr extends BaseEntity {
 
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)

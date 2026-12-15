@@ -7,15 +7,18 @@ import lombok.*;
 @NoArgsConstructor
 @AllArgsConstructor
 @Builder
-public class PurchaseMaterialRcvSpecDtlsDto {
+public class PurchaseCsItemSpecDtlsDto {
 
     private Long id;
-    private Long purchaseMaterialRcvDtlsId;
+    private Long purchaseCsItemDtlsId;
     private Integer slNo;
     private Long itemId;
     private String itemName;
     private Long itemSpecId;
     private String itemSpecName;
     private String itemSpecValue;
+    private String isWarGuarApplicable;
+    private String warGuarDetails;
+    private Integer warGuarNoOfDays;
     private Integer status;
 }

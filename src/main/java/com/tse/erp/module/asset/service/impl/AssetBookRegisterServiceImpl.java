@@ -28,12 +28,21 @@ import com.tse.erp.module.asset.repository.AssetLookupValueRepository;
 import com.tse.erp.module.asset.repository.AssetRemarksHistoryRepository;
 import com.tse.erp.module.asset.repository.DepriCategoryRepository;
 import com.tse.erp.module.asset.service.AssetBookRegisterService;
+import com.tse.erp.module.item.entity.ItemMaster;
 import com.tse.erp.module.item.repository.ItemMasterRepository;
 import com.tse.erp.module.item.repository.ItemSpecificationRepository;
 import com.tse.erp.module.hr.entity.Department;
 import com.tse.erp.module.hr.repository.DepartmentRepository;
 import com.tse.erp.module.hr.repository.EmployeeRepository;
 import com.tse.erp.module.item.repository.ItemStoreRepository;
+import com.tse.erp.module.purchase.entity.PurchaseMrr;
+import com.tse.erp.module.purchase.entity.PurchaseMrrDtls;
+import com.tse.erp.module.purchase.entity.PurchaseMrrSpecDtls;
+import com.tse.erp.module.purchase.entity.PurchaseOrder;
+import com.tse.erp.module.purchase.repository.PurchaseMrrDtlsRepository;
+import com.tse.erp.module.purchase.repository.PurchaseMrrRepository;
+import com.tse.erp.module.purchase.repository.PurchaseMrrSpecDtlsRepository;
+import com.tse.erp.module.purchase.repository.PurchaseOrderRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -67,6 +76,10 @@ public class AssetBookRegisterServiceImpl implements AssetBookRegisterService {
     private final AssetRemarksHistoryRepository assetRemarksHistoryRepository;
     private final AssetLocationRepository assetLocationRepository;
     private final ItemStoreRepository itemStoreRepository;
+    private final PurchaseMrrRepository purchaseMrrRepository;
+    private final PurchaseMrrDtlsRepository purchaseMrrDtlsRepository;
+    private final PurchaseMrrSpecDtlsRepository purchaseMrrSpecDtlsRepository;
+    private final PurchaseOrderRepository purchaseOrderRepository;
 
     @Override
     @Transactional(readOnly = true)
@@ -152,6 +165,251 @@ public class AssetBookRegisterServiceImpl implements AssetBookRegisterService {
         return toDto(saved);
     }
 
+    @Override
+    @Transactional
+    public List<AssetBookRegisterDto> createAssetBookRegistersFromMrr(Long purchaseMrrId) {
+        if (purchaseMrrId == null) {
+            throw new BadRequestException("Purchase MRR ID is required.");
+        }
+        PurchaseMrr mrr = purchaseMrrRepository.findById(purchaseMrrId)
+                .orElseThrow(() -> new ResourceNotFoundException("Material Received not found with id: " + purchaseMrrId));
+
+        if (repository.existsByPurchaseMrrId(purchaseMrrId)) {
+            throw new DuplicateResourceException("Material Received '" + mrr.getMrNo() + "' is already added to Asset Book Register.");
+        }
+
+        List<PurchaseMrrDtls> dtlsList = purchaseMrrDtlsRepository.findByPurchaseMrrIdOrderByIdAsc(purchaseMrrId);
+        List<AssetMrrLine> assetLines = new ArrayList<>();
+        for (PurchaseMrrDtls dtls : dtlsList) {
+            if (dtls == null || (dtls.getStatus() != null && dtls.getStatus() != 1) || dtls.getItemId() == null) {
+                continue;
+            }
+            ItemMaster itemMaster = itemMasterRepository.findById(dtls.getItemId()).orElse(null);
+            if (itemMaster != null && Integer.valueOf(1).equals(itemMaster.getIsAssetItem())) {
+                assetLines.add(new AssetMrrLine(dtls, itemMaster));
+            }
+        }
+
+        if (assetLines.isEmpty()) {
+            throw new BadRequestException("No asset items found in Material Received '" + mrr.getMrNo() + "'.");
+        }
+
+        String poNo = truncateToMax(resolvePoNoForMrr(mrr), 50);
+        String challanRef = truncateToMax(mrr.getChallanNo(), 50);
+        java.util.Set<String> reservedAssetNos = new java.util.HashSet<>();
+        List<AssetBookRegisterDto> createdDtos = new ArrayList<>();
+
+        for (AssetMrrLine line : assetLines) {
+            PurchaseMrrDtls dtls = line.dtls();
+            ItemMaster itemMaster = line.itemMaster();
+            List<PurchaseMrrSpecDtls> specList = purchaseMrrSpecDtlsRepository
+                    .findByPurchaseMrrDtlsIdOrderBySlNoAscIdAsc(dtls.getId())
+                    .stream()
+                    .filter(sp -> sp != null && (sp.getStatus() == null || sp.getStatus() == 1))
+                    .toList();
+
+            boolean hasWarranty = specList.stream()
+                    .anyMatch(sp -> "Warranty".equalsIgnoreCase(
+                            sp.getIsWarGuarApplicable() != null ? sp.getIsWarGuarApplicable().trim() : ""));
+            boolean hasGuarantee = specList.stream()
+                    .anyMatch(sp -> "Guarantee".equalsIgnoreCase(
+                            sp.getIsWarGuarApplicable() != null ? sp.getIsWarGuarApplicable().trim() : ""));
+
+            Long depriMethodId = (itemMaster.getDepriciationMethodId() != null
+                    && depriCategoryRepository.existsById(itemMaster.getDepriciationMethodId()))
+                    ? itemMaster.getDepriciationMethodId()
+                    : null;
+            Long majorCategoryId = depriMethodId != null
+                    ? depriMethodId
+                    : ((itemMaster.getItemCategoryId() != null
+                            && depriCategoryRepository.existsById(itemMaster.getItemCategoryId()))
+                            ? itemMaster.getItemCategoryId()
+                            : null);
+            Long assetOwnerId = (itemMaster.getAssetOwnerId() != null
+                    && departmentRepository.existsById(itemMaster.getAssetOwnerId()))
+                    ? itemMaster.getAssetOwnerId()
+                    : null;
+            String depriFrequency = (itemMaster.getDepreciationFrequency() != null
+                    && !itemMaster.getDepreciationFrequency().isBlank())
+                    ? truncateToMax(itemMaster.getDepreciationFrequency(), 50)
+                    : "Monthly";
+
+            BigDecimal unitValue = scale(dtls.getPrice());
+            BigDecimal zero = BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP);
+            int unitCount = resolveAssetUnitCount(dtls.getQty());
+
+            for (int i = 0; i < unitCount; i++) {
+                String assetNo = generateNextAssetNo(
+                        mrr.getBuId(), itemMaster.getId(), itemMaster.getAssetNoPreFix(), reservedAssetNos);
+                AssetBookRegister entity = AssetBookRegister.builder()
+                        .bgId(mrr.getBgId())
+                        .buId(mrr.getBuId())
+                        .assetItemId(itemMaster.getId())
+                        .assetNo(assetNo)
+                        .isSetItem(itemMaster.getIsSetItem() != null ? itemMaster.getIsSetItem() : 0)
+                        .assetMajorCategoryId(majorCategoryId)
+                        .assetOwnerId(assetOwnerId)
+                        .allocationType("Store Based")
+                        .allocationRefId(mrr.getItemStoreId())
+                        .usageStatus("Idle")
+                        .assetCondition("New")
+                        .assetStatus("In Stock")
+                        .allocationDate(mrr.getMrDate())
+                        .purchaseMrrId(mrr.getId())
+                        .purchaseOrderId(mrr.getPurchaseOrderId())
+                        .purchaseOrderNo(poNo)
+                        .supplierId(mrr.getSupplierId())
+                        .receivedDate(mrr.getMrDate())
+                        .warCoverage(hasWarranty ? "Yes" : "No")
+                        .warProviderType(hasWarranty ? "Supplier" : null)
+                        .warProviderSupplierId(hasWarranty ? mrr.getSupplierId() : null)
+                        .warRefNo(hasWarranty ? challanRef : null)
+                        .warStatus("Active")
+                        .guarCoverage(hasGuarantee ? "Yes" : "No")
+                        .guarProviderType(hasGuarantee ? "Supplier" : null)
+                        .guarProviderSupplierId(hasGuarantee ? mrr.getSupplierId() : null)
+                        .guarRefNo(hasGuarantee ? challanRef : null)
+                        .guarStatus("Active")
+                        .assetValue(unitValue)
+                        .salvageValue(zero)
+                        .depriciationValue(unitValue)
+                        .depriciationMethodId(depriMethodId)
+                        .depriciationFrequency(depriFrequency)
+                        .usefulLife(itemMaster.getUsefulLife())
+                        .accumulatedDepriciation(zero)
+                        .assetBookValue(unitValue)
+                        .assetApprovalStatus("Draft")
+                        .build();
+                entity.setStatus(1);
+                entity.setCreatedDatetime(LocalDateTime.now());
+                entity.setCreatedApp(AppConstants.APP_NAME);
+                CurrentUser.get().ifPresent(u -> {
+                    entity.setCreatedUserId(u.userId());
+                    entity.setCreatedEmpId(u.empId());
+                });
+
+                AssetBookRegister saved = repository.save(entity);
+                copyMrrSpecsToAssetBook(saved, itemMaster.getId(), specList);
+                createdDtos.add(toDto(saved));
+            }
+        }
+
+        return createdDtos;
+    }
+
+    private record AssetMrrLine(PurchaseMrrDtls dtls, ItemMaster itemMaster) {}
+
+    private String resolvePoNoForMrr(PurchaseMrr mrr) {
+        if (mrr.getPoNo() != null && !mrr.getPoNo().isBlank()) {
+            return mrr.getPoNo();
+        }
+        if (mrr.getPurchaseOrderId() != null && purchaseOrderRepository != null) {
+            return purchaseOrderRepository.findById(mrr.getPurchaseOrderId())
+                    .map(PurchaseOrder::getPoNo)
+                    .orElse(null);
+        }
+        return null;
+    }
+
+    private String truncateToMax(String val, int maxLen) {
+        if (val == null) return null;
+        String trimmed = val.trim();
+        if (trimmed.isEmpty()) return null;
+        return trimmed.length() > maxLen ? trimmed.substring(0, maxLen) : trimmed;
+    }
+
+    private int resolveAssetUnitCount(BigDecimal qty) {
+        if (qty == null || qty.compareTo(BigDecimal.ONE) <= 0) {
+            return 1;
+        }
+        return Math.max(1, qty.setScale(0, RoundingMode.DOWN).intValue());
+    }
+
+    private String generateNextAssetNo(
+            Long buId, Long assetItemId, String rawPrefix, java.util.Set<String> reserved) {
+        String prefix = (rawPrefix != null && !rawPrefix.trim().isEmpty())
+                ? rawPrefix.trim().toUpperCase().replaceAll("[^A-Z0-9]", "")
+                : "AST";
+        if (prefix.isEmpty()) {
+            prefix = "AST";
+        }
+        if (prefix.length() > 40) {
+            prefix = prefix.substring(0, 40);
+        }
+        int maxSeq = 0;
+        for (AssetBookRegister existing : repository.findByBuIdOrderByIdDesc(buId)) {
+            if (existing.getAssetItemId() != null && !existing.getAssetItemId().equals(assetItemId)) {
+                continue;
+            }
+            String no = existing.getAssetNo();
+            if (no != null && no.toUpperCase().startsWith(prefix)) {
+                String suffix = no.substring(prefix.length());
+                if (suffix.matches("\\d+")) {
+                    try {
+                        int val = Integer.parseInt(suffix);
+                        if (val > maxSeq) maxSeq = val;
+                    } catch (NumberFormatException ignored) {
+                    }
+                }
+            }
+        }
+        int seq = maxSeq + 1;
+        String candidate = prefix + String.format("%03d", seq);
+        while (reserved.contains(candidate.toUpperCase())
+                || !repository.findByBuIdAndAssetNoIgnoreCase(buId, candidate).isEmpty()) {
+            seq++;
+            candidate = prefix + String.format("%03d", seq);
+        }
+        reserved.add(candidate.toUpperCase());
+        return candidate;
+    }
+
+    private void copyMrrSpecsToAssetBook(
+            AssetBookRegister saved, Long fallbackItemId, List<PurchaseMrrSpecDtls> specList) {
+        if (specList == null || specList.isEmpty()) {
+            return;
+        }
+        List<AssetBookItemSpec> entities = new ArrayList<>();
+        int seq = 1;
+        for (PurchaseMrrSpecDtls sp : specList) {
+            if (sp.getItemSpecId() == null) continue;
+            String normalizedWarGuar = normalizeWarGuarApplicable(sp.getIsWarGuarApplicable());
+            boolean isApplicable = !"None".equals(normalizedWarGuar);
+            String warGuarDetails = isApplicable && sp.getWarGuarDetails() != null
+                    && !sp.getWarGuarDetails().isBlank()
+                    ? sp.getWarGuarDetails().trim()
+                    : null;
+            Integer warGuarNoOfDays = isApplicable ? sp.getWarGuarNoOfDays() : null;
+            String specValue = sp.getItemSpecValue() != null ? sp.getItemSpecValue().trim() : null;
+
+            AssetBookItemSpec entity = AssetBookItemSpec.builder()
+                    .bgId(saved.getBgId())
+                    .buId(saved.getBuId())
+                    .assetBookId(saved.getId())
+                    .slNo(sp.getSlNo() != null ? sp.getSlNo() : seq)
+                    .assetItemId(sp.getItemId() != null ? sp.getItemId() : fallbackItemId)
+                    .itemSpecId(sp.getItemSpecId())
+                    .itemSpecValue(specValue)
+                    .isRequired(specValue != null && !specValue.isEmpty() ? 1 : 0)
+                    .isWarGuarApplicable(normalizedWarGuar)
+                    .warGuarDetails(warGuarDetails)
+                    .warGuarNoOfDays(warGuarNoOfDays)
+                    .build();
+            entity.setStatus(1);
+            entity.setCreatedDatetime(LocalDateTime.now());
+            entity.setCreatedApp(AppConstants.APP_NAME);
+            CurrentUser.get().ifPresent(u -> {
+                entity.setCreatedUserId(u.userId());
+                entity.setCreatedEmpId(u.empId());
+            });
+            entities.add(entity);
+            seq++;
+        }
+        if (!entities.isEmpty()) {
+            assetBookItemSpecRepository.saveAll(entities);
+        }
+    }
+
     private String calculateDuration(LocalDate fromDate, LocalDate toDate) {
         if (fromDate == null) return null;
         LocalDate endDate = toDate != null ? toDate : LocalDate.now();
@@ -203,6 +461,12 @@ public class AssetBookRegisterServiceImpl implements AssetBookRegisterService {
                     .itemSpecName(specName)
                     .itemSpecValue(spec.getItemSpecValue())
                     .isRequired(spec.getIsRequired())
+                    .isWarGuarApplicable(
+                            spec.getIsWarGuarApplicable() == null || spec.getIsWarGuarApplicable().isBlank()
+                                    ? "None"
+                                    : spec.getIsWarGuarApplicable())
+                    .warGuarDetails(spec.getWarGuarDetails())
+                    .warGuarNoOfDays(spec.getWarGuarNoOfDays())
                     .build();
         }).toList();
     }
@@ -248,6 +512,14 @@ public class AssetBookRegisterServiceImpl implements AssetBookRegisterService {
             }
             if (itemSpecId == null) continue;
 
+            String isWarGuarApplicable = normalizeWarGuarApplicable(d.getIsWarGuarApplicable());
+            boolean isApplicable = !"None".equals(isWarGuarApplicable);
+            String warGuarDetails = isApplicable && d.getWarGuarDetails() != null
+                    && !d.getWarGuarDetails().isBlank()
+                    ? d.getWarGuarDetails().trim()
+                    : null;
+            Integer warGuarNoOfDays = isApplicable ? d.getWarGuarNoOfDays() : null;
+
             AssetBookItemSpec spec = AssetBookItemSpec.builder()
                     .bgId(bgId)
                     .buId(buId)
@@ -257,6 +529,9 @@ public class AssetBookRegisterServiceImpl implements AssetBookRegisterService {
                     .itemSpecId(itemSpecId)
                     .itemSpecValue(d.getItemSpecValue() != null ? d.getItemSpecValue().trim() : null)
                     .isRequired(d.getIsRequired() != null ? d.getIsRequired() : 1)
+                    .isWarGuarApplicable(isWarGuarApplicable)
+                    .warGuarDetails(warGuarDetails)
+                    .warGuarNoOfDays(warGuarNoOfDays)
                     .build();
             spec.setStatus(1);
             spec.setCreatedApp(AppConstants.APP_NAME);
@@ -269,6 +544,15 @@ public class AssetBookRegisterServiceImpl implements AssetBookRegisterService {
         if (!entities.isEmpty()) {
             assetBookItemSpecRepository.saveAll(entities);
         }
+    }
+
+    private String normalizeWarGuarApplicable(String value) {
+        if (value == null) return "None";
+        String trimmed = value.trim();
+        if ("Warranty".equalsIgnoreCase(trimmed)) return "Warranty";
+        if ("Guarantee".equalsIgnoreCase(trimmed)) return "Guarantee";
+        if ("None".equalsIgnoreCase(trimmed) || trimmed.isEmpty()) return "None";
+        throw new BadRequestException("isWarGuarApplicable must be Warranty, Guarantee, or None");
     }
 
     private List<AssetAllocationHistoryDto> getAllocationHistoryForBook(Long assetBookId) {
@@ -444,8 +728,39 @@ public class AssetBookRegisterServiceImpl implements AssetBookRegisterService {
                 }
             }
         }
-        if (d.getSupplierId() != null && !afmSupplierInfoRepository.existsById(d.getSupplierId())) {
-            throw new ResourceNotFoundException("Supplier not found with id: " + d.getSupplierId());
+        Long resolvedPurchaseMrrId = d.getPurchaseMrrId();
+        Long resolvedPurchaseOrderId = d.getPurchaseOrderId();
+        String resolvedPurchaseOrderNo = ValidationUtil.optionalText(d.getPurchaseOrderNo(), "Purchase order no", 50);
+        Long resolvedSupplierId = d.getSupplierId();
+        LocalDate resolvedReceivedDate = d.getReceivedDate();
+
+        if (resolvedPurchaseMrrId != null && purchaseMrrRepository != null) {
+            PurchaseMrr mrr = purchaseMrrRepository.findById(resolvedPurchaseMrrId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Material Received not found with id: " + resolvedPurchaseMrrId));
+            if (resolvedPurchaseOrderId == null) {
+                resolvedPurchaseOrderId = mrr.getPurchaseOrderId();
+            }
+            if (resolvedPurchaseOrderNo == null && mrr.getPoNo() != null && !mrr.getPoNo().trim().isEmpty()) {
+                resolvedPurchaseOrderNo = ValidationUtil.optionalText(mrr.getPoNo(), "Purchase order no", 50);
+            }
+            if (resolvedSupplierId == null) {
+                resolvedSupplierId = mrr.getSupplierId();
+            }
+            if (resolvedReceivedDate == null) {
+                resolvedReceivedDate = mrr.getMrDate();
+            }
+        }
+        if (resolvedPurchaseOrderId != null && purchaseOrderRepository != null) {
+            final Long lookupPoId = resolvedPurchaseOrderId;
+            PurchaseOrder po = purchaseOrderRepository.findById(lookupPoId)
+                    .orElseThrow(() -> new ResourceNotFoundException("Purchase Order not found with id: " + lookupPoId));
+            if (resolvedPurchaseOrderNo == null && po.getPoNo() != null && !po.getPoNo().trim().isEmpty()) {
+                resolvedPurchaseOrderNo = ValidationUtil.optionalText(po.getPoNo(), "Purchase order no", 50);
+            }
+        }
+
+        if (resolvedSupplierId != null && !afmSupplierInfoRepository.existsById(resolvedSupplierId)) {
+            throw new ResourceNotFoundException("Supplier not found with id: " + resolvedSupplierId);
         }
         if (d.getWarProviderSupplierId() != null && !afmSupplierInfoRepository.existsById(d.getWarProviderSupplierId())) {
             throw new ResourceNotFoundException("Warranty Provider Supplier not found with id: " + d.getWarProviderSupplierId());
@@ -475,19 +790,17 @@ public class AssetBookRegisterServiceImpl implements AssetBookRegisterService {
         target.setAssetStatus(ValidationUtil.optionalText(d.getAssetStatus(), "Asset status", 50));
         target.setAllocationDate(d.getAllocationDate());
 
-        target.setPurchaseThrough(ValidationUtil.optionalText(d.getPurchaseThrough(), "Purchase through", 50));
-        target.setPurchaseOrderNo(ValidationUtil.optionalText(d.getPurchaseOrderNo(), "Purchase order no", 50));
-        target.setSupplierId(d.getSupplierId());
-        target.setReceivedDate(d.getReceivedDate());
+        target.setPurchaseMrrId(resolvedPurchaseMrrId);
+        target.setPurchaseOrderId(resolvedPurchaseOrderId);
+        target.setPurchaseOrderNo(resolvedPurchaseOrderNo);
+        target.setSupplierId(resolvedSupplierId);
+        target.setReceivedDate(resolvedReceivedDate);
 
         target.setWarCoverage(ValidationUtil.optionalText(d.getWarCoverage(), "Warranty coverage", 50));
         target.setWarProviderType(ValidationUtil.optionalText(d.getWarProviderType(), "Warranty provider type", 50));
         target.setWarProviderSupplierId(d.getWarProviderSupplierId());
         target.setWarRefNo(ValidationUtil.optionalText(d.getWarRefNo(), "Warranty ref no", 50));
         target.setWarTerms(ValidationUtil.optionalText(d.getWarTerms(), "Warranty terms", 500));
-        target.setWarMonths(d.getWarMonths());
-        target.setWarStartDate(d.getWarStartDate());
-        target.setWarEndDate(d.getWarEndDate());
         target.setWarStatus(ValidationUtil.optionalText(d.getWarStatus(), "Warranty status", 50));
 
         target.setGuarCoverage(ValidationUtil.optionalText(d.getGuarCoverage(), "Guaranty coverage", 50));
@@ -495,9 +808,6 @@ public class AssetBookRegisterServiceImpl implements AssetBookRegisterService {
         target.setGuarProviderSupplierId(d.getGuarProviderSupplierId());
         target.setGuarRefNo(ValidationUtil.optionalText(d.getGuarRefNo(), "Guaranty ref no", 50));
         target.setGuarTerms(ValidationUtil.optionalText(d.getGuarTerms(), "Guaranty terms", 500));
-        target.setGuarMonths(d.getGuarMonths());
-        target.setGuarStartDate(d.getGuarStartDate());
-        target.setGuarEndDate(d.getGuarEndDate());
         target.setGuarStatus(ValidationUtil.optionalText(d.getGuarStatus(), "Guaranty status", 50));
 
         target.setAssetValue(scale(d.getAssetValue()));
@@ -526,6 +836,20 @@ public class AssetBookRegisterServiceImpl implements AssetBookRegisterService {
 
     private AssetBookRegisterDto toDto(AssetBookRegister e) {
         if (e == null) return null;
+        String resolvedMrNo = null;
+        if (e.getPurchaseMrrId() != null && purchaseMrrRepository != null) {
+            resolvedMrNo = purchaseMrrRepository.findById(e.getPurchaseMrrId())
+                    .map(PurchaseMrr::getMrNo)
+                    .orElse(null);
+        }
+        String resolvedPoNo = e.getPurchaseOrderNo();
+        if ((resolvedPoNo == null || resolvedPoNo.isBlank())
+                && e.getPurchaseOrderId() != null
+                && purchaseOrderRepository != null) {
+            resolvedPoNo = purchaseOrderRepository.findById(e.getPurchaseOrderId())
+                    .map(PurchaseOrder::getPoNo)
+                    .orElse(null);
+        }
         return AssetBookRegisterDto.builder()
                 .id(e.getId())
                 .bgId(e.getBgId())
@@ -541,8 +865,10 @@ public class AssetBookRegisterServiceImpl implements AssetBookRegisterService {
                 .assetCondition(e.getAssetCondition())
                 .assetStatus(e.getAssetStatus())
                 .allocationDate(e.getAllocationDate())
-                .purchaseThrough(e.getPurchaseThrough())
-                .purchaseOrderNo(e.getPurchaseOrderNo())
+                .purchaseMrrId(e.getPurchaseMrrId())
+                .mrNo(resolvedMrNo)
+                .purchaseOrderId(e.getPurchaseOrderId())
+                .purchaseOrderNo(resolvedPoNo)
                 .supplierId(e.getSupplierId())
                 .receivedDate(e.getReceivedDate())
                 .warCoverage(e.getWarCoverage())
@@ -550,18 +876,12 @@ public class AssetBookRegisterServiceImpl implements AssetBookRegisterService {
                 .warProviderSupplierId(e.getWarProviderSupplierId())
                 .warRefNo(e.getWarRefNo())
                 .warTerms(e.getWarTerms())
-                .warMonths(e.getWarMonths())
-                .warStartDate(e.getWarStartDate())
-                .warEndDate(e.getWarEndDate())
                 .warStatus(e.getWarStatus())
                 .guarCoverage(e.getGuarCoverage())
                 .guarProviderType(e.getGuarProviderType())
                 .guarProviderSupplierId(e.getGuarProviderSupplierId())
                 .guarRefNo(e.getGuarRefNo())
                 .guarTerms(e.getGuarTerms())
-                .guarMonths(e.getGuarMonths())
-                .guarStartDate(e.getGuarStartDate())
-                .guarEndDate(e.getGuarEndDate())
                 .guarStatus(e.getGuarStatus())
                 .assetValue(e.getAssetValue())
                 .salvageValue(e.getSalvageValue())
