@@ -147,9 +147,9 @@ public class EmployeeUserServiceImpl implements EmployeeUserService {
                 ? e.getOfficeEmail() : null);
         u.setMobileNo(e.getOfficeMobileNo());
         u.setPassword(dto.getPassword());
-        u.setFromDate(dto.getFromDate() == null
+        u.setValidFromDate(dto.getFromDate() == null
                 ? null : dto.getFromDate().atStartOfDay());
-        u.setToDate(dto.getToDate() == null
+        u.setValidToDate(dto.getToDate() == null
                 ? null : dto.getToDate().atTime(LocalTime.of(23, 59, 59)));
         u.setRoleId(dto.getRoleId());
         u.setUserTypeId(dto.getUserTypeId());

@@ -5,7 +5,15 @@ import jakarta.persistence.*;
 import lombok.*;
 
 @Entity
-@Table(name = "hr_dept_desig_map")
+@Table(
+    name = "hr_dept_desig_map",
+    uniqueConstraints = {
+        @UniqueConstraint(
+            name = "uk_hr_dept_desig_map_bu_dept_desig",
+            columnNames = {"bu_id", "dept_id", "desig_id"}
+        )
+    }
+)
 @Getter
 @Setter
 @NoArgsConstructor

@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Map;
 
 @RestController
 @RequestMapping("/api/v1/users")
@@ -20,6 +21,11 @@ public class UserController {
     @GetMapping
     public ResponseEntity<List<User>> getAllUsers() {
         return ResponseEntity.ok(userService.getAllUsers());
+    }
+
+    @GetMapping("/assignments/employees")
+    public ResponseEntity<List<Map<String, Object>>> getActiveEmployeeAssignments() {
+        return ResponseEntity.ok(userService.getActiveEmployeeAssignments());
     }
 
     @GetMapping("/{id}")

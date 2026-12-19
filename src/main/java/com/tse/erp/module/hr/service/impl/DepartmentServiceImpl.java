@@ -1,25 +1,42 @@
 package com.tse.erp.module.hr.service.impl;
 
+import com.tse.erp.common.AppConstants;
 import com.tse.erp.common.StatusUtil;
 import com.tse.erp.common.ValidationUtil;
 import com.tse.erp.exception.BadRequestException;
 import com.tse.erp.exception.DuplicateResourceException;
 import com.tse.erp.exception.ResourceNotFoundException;
+import com.tse.erp.module.admin.entity.BusinessGroup;
 import com.tse.erp.module.admin.entity.BusinessUnit;
+import com.tse.erp.module.admin.entity.User;
 import com.tse.erp.module.admin.repository.BusinessGroupRepository;
 import com.tse.erp.module.admin.repository.BusinessUnitRepository;
+import com.tse.erp.module.admin.repository.UserRepository;
 import com.tse.erp.module.asset.repository.AssetGroupRepository;
 import com.tse.erp.module.asset.repository.AssetLocationRepository;
+import com.tse.erp.module.hr.dto.DepartmentRequestDto;
+import com.tse.erp.module.hr.dto.DepartmentResponseDto;
 import com.tse.erp.module.hr.entity.Department;
 import com.tse.erp.module.hr.repository.DepartmentGroupRepository;
-import com.tse.erp.module.hr.repository.DeptDesigMapRepository;
 import com.tse.erp.module.hr.repository.DepartmentRepository;
+import com.tse.erp.module.hr.repository.DeptDesigMapRepository;
+import com.tse.erp.module.hr.repository.EmployeeRepository;
 import com.tse.erp.module.hr.service.DepartmentService;
+import com.tse.erp.security.AuthUser;
 import com.tse.erp.security.CurrentUser;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.math.BigDecimal;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -28,125 +45,224 @@ public class DepartmentServiceImpl implements DepartmentService {
     private final DepartmentRepository departmentRepository;
     private final BusinessGroupRepository businessGroupRepository;
     private final BusinessUnitRepository businessUnitRepository;
+    private final UserRepository userRepository;
+    private final EmployeeRepository employeeRepository;
     private final AssetGroupRepository assetGroupRepository;
     private final DepartmentGroupRepository departmentGroupRepository;
     private final DeptDesigMapRepository deptDesigMapRepository;
     private final AssetLocationRepository assetLocationRepository;
 
     @Override
-    public List<Department> getAllDepartments(Long bgId, Long buId) {
-        if (bgId != null && buId != null) {
-            return departmentRepository.findByBgIdAndBuIdOrderByIdDesc(bgId, buId);
-        }
-        if (buId != null) {
-            return departmentRepository.findByBuIdOrderByIdDesc(buId);
-        }
-        if (bgId != null) {
-            return departmentRepository.findByBgIdOrderByIdDesc(bgId);
-        }
-        return departmentRepository.findAllByOrderByIdDesc();
-    }
-
-    @Override
-    public Department getDepartmentById(Long id) {
-        return departmentRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Department not found with id: " + id));
-    }
-
-    @Override
-    public Department createDepartment(Department department) {
-        // The unit comes from the logged-in user's token, not from the form.
-        department.setBuId(resolveBuId(department.getBuId(), null));
-        validateGroup(department.getBgId());
-        validateUnit(department.getBgId(), department.getBuId());
-        validateDepartmentName(department.getDepartmentName());
-        validateShortName(department.getShortName());
-        validateSortOrder(department.getSortOrder());
-        StatusUtil.validate(department.getStatus());
-
-        String name = department.getDepartmentName().trim();
-        String shortName = normalizeShortName(department.getShortName());
-
-        boolean nameExists = !departmentRepository
-                .findByBuIdAndDepartmentNameIgnoreCase(
-                        department.getBuId(), name)
-                .isEmpty();
-        if (nameExists) {
-            throw new DuplicateResourceException(
-                    "Department already exists: " + name);
-        }
-
-        if (shortName != null) {
-            boolean shortExists = !departmentRepository
-                    .findByBuIdAndShortNameIgnoreCase(
-                            department.getBuId(), shortName)
-                    .isEmpty();
-            if (shortExists) {
-                throw new DuplicateResourceException(
-                        "Short name already exists: " + shortName);
-            }
-        }
-
-        department.setId(null);
-        department.setDepartmentName(name);
-        department.setShortName(shortName);
-
-        return departmentRepository.save(department);
-    }
-
-    @Override
-    public Department updateDepartment(Long id, Department department) {
-        Department existing = getDepartmentById(id);
-
-        department.setBuId(resolveBuId(department.getBuId(), existing.getBuId()));
-        validateGroup(department.getBgId());
-        validateUnit(department.getBgId(), department.getBuId());
-        validateDepartmentName(department.getDepartmentName());
-        validateShortName(department.getShortName());
-        validateSortOrder(department.getSortOrder());
-        StatusUtil.validate(department.getStatus());
-
-        String name = department.getDepartmentName().trim();
-        String shortName = normalizeShortName(department.getShortName());
-
-        boolean nameDuplicate = departmentRepository
-                .findByBuIdAndDepartmentNameIgnoreCase(
-                        department.getBuId(), name)
+    public List<DepartmentResponseDto> getAllDepartments(
+            Long bgId, Long buId, String departmentName, String shortName, Integer status) {
+        String cleanDeptName = (departmentName != null && !departmentName.trim().isEmpty())
+                ? departmentName.trim()
+                : null;
+        String cleanShortName = (shortName != null && !shortName.trim().isEmpty())
+                ? shortName.trim()
+                : null;
+        return departmentRepository.searchDepartments(bgId, buId, cleanDeptName, cleanShortName, status)
                 .stream()
-                .anyMatch(x -> !x.getId().equals(id));
-        if (nameDuplicate) {
+                .map(this::toResponse)
+                .toList();
+    }
+
+    @Override
+    public DepartmentResponseDto getDepartmentById(Long id) {
+        return toResponse(findDepartment(id));
+    }
+
+    @Override
+    public BigDecimal getNextSortOrder(Long buId) {
+        Long effectiveBuId = buId != null ? buId : resolveSessionBuId(null);
+        if (effectiveBuId == null) {
+            return BigDecimal.ONE;
+        }
+        BigDecimal max = departmentRepository.findMaxSortOrderByBuId(effectiveBuId);
+        if (max == null || max.compareTo(BigDecimal.ZERO) <= 0) {
+            return BigDecimal.ONE;
+        }
+        return max.add(BigDecimal.ONE);
+    }
+
+    @Override
+    @Transactional
+    public DepartmentResponseDto createDepartment(DepartmentRequestDto request) {
+        if (request == null) {
+            throw new BadRequestException("Department data is required");
+        }
+        Long bgId = resolveSessionBgId(request.getBgId());
+        Long buId = resolveSessionBuId(request.getBuId());
+        validateParents(bgId, buId);
+
+        String name = validateDepartmentName(request.getDepartmentName(), null);
+        String shortName = normalizeAndValidateShortName(request.getShortName(), null);
+        ValidationUtil.validateSortOrder(request.getSortOrder());
+        StatusUtil.validate(request.getStatus());
+
+        if (departmentRepository.existsByBuIdAndDepartmentNameIgnoreCase(buId, name)) {
             throw new DuplicateResourceException(
-                    "Department already exists: " + name);
+                    "Department Name '" + name + "' already exists for this Business Unit");
+        }
+        if (shortName != null && departmentRepository.existsByBuIdAndShortNameIgnoreCase(buId, shortName)) {
+            throw new DuplicateResourceException(
+                    "Short Name '" + shortName + "' already exists for this Business Unit");
+        }
+
+        BigDecimal sortOrder = request.getSortOrder();
+        if (sortOrder == null) {
+            sortOrder = getNextSortOrder(buId);
+        }
+
+        Department entity = Department.builder()
+                .bgId(bgId)
+                .buId(buId)
+                .departmentName(name)
+                .shortName(shortName)
+                .sortOrder(sortOrder)
+                .build();
+
+        entity.setStatus(request.getStatus() != null ? request.getStatus() : 1);
+        entity.setCreatedApp(AppConstants.APP_NAME);
+
+        return toResponse(departmentRepository.save(entity));
+    }
+
+    @Override
+    @Transactional
+    public List<DepartmentResponseDto> createDepartmentsBulk(List<DepartmentRequestDto> requests) {
+        if (requests == null || requests.isEmpty()) {
+            throw new BadRequestException("At least one Department entry is required");
+        }
+
+        List<DepartmentResponseDto> created = new ArrayList<>();
+        Map<Long, Set<String>> seenNamesByBu = new HashMap<>();
+        Map<Long, Set<String>> seenShortNamesByBu = new HashMap<>();
+        Map<Long, BigDecimal> nextSortOrderByBu = new HashMap<>();
+
+        for (int i = 0; i < requests.size(); i++) {
+            DepartmentRequestDto request = requests.get(i);
+            int rowNum = i + 1;
+            if (request == null) {
+                throw new BadRequestException("Row #" + rowNum + ": Department data is required");
+            }
+
+            Long bgId = resolveSessionBgId(request.getBgId());
+            Long buId = resolveSessionBuId(request.getBuId());
+            validateParents(bgId, buId);
+
+            String name = validateDepartmentName(request.getDepartmentName(), rowNum);
+            String shortName = normalizeAndValidateShortName(request.getShortName(), rowNum);
+            ValidationUtil.validateSortOrder(request.getSortOrder());
+            StatusUtil.validate(request.getStatus());
+
+            Set<String> seenNames = seenNamesByBu.computeIfAbsent(buId, k -> new HashSet<>());
+            if (!seenNames.add(name.toLowerCase())) {
+                throw new DuplicateResourceException(
+                        "Row #" + rowNum + ": Duplicate Department Name '" + name + "' in bulk entry");
+            }
+            if (departmentRepository.existsByBuIdAndDepartmentNameIgnoreCase(buId, name)) {
+                throw new DuplicateResourceException(
+                        "Row #" + rowNum + ": Department Name '" + name + "' already exists for this Business Unit");
+            }
+
+            if (shortName != null) {
+                Set<String> seenShorts = seenShortNamesByBu.computeIfAbsent(buId, k -> new HashSet<>());
+                if (!seenShorts.add(shortName.toLowerCase())) {
+                    throw new DuplicateResourceException(
+                            "Row #" + rowNum + ": Duplicate Short Name '" + shortName + "' in bulk entry");
+                }
+                if (departmentRepository.existsByBuIdAndShortNameIgnoreCase(buId, shortName)) {
+                    throw new DuplicateResourceException(
+                            "Row #" + rowNum + ": Short Name '" + shortName + "' already exists for this Business Unit");
+                }
+            }
+
+            BigDecimal sortOrder = request.getSortOrder();
+            if (sortOrder == null) {
+                BigDecimal nextOrder = nextSortOrderByBu.computeIfAbsent(buId, this::getNextSortOrder);
+                sortOrder = nextOrder;
+                nextSortOrderByBu.put(buId, nextOrder.add(BigDecimal.ONE));
+            } else {
+                BigDecimal currentNext = nextSortOrderByBu.get(buId);
+                if (currentNext == null || sortOrder.compareTo(currentNext) >= 0) {
+                    nextSortOrderByBu.put(buId, sortOrder.add(BigDecimal.ONE));
+                }
+            }
+
+            Department entity = Department.builder()
+                    .bgId(bgId)
+                    .buId(buId)
+                    .departmentName(name)
+                    .shortName(shortName)
+                    .sortOrder(sortOrder)
+                    .build();
+            entity.setStatus(request.getStatus() != null ? request.getStatus() : 1);
+            entity.setCreatedApp(AppConstants.APP_NAME);
+
+            Department saved = departmentRepository.saveAndFlush(entity);
+            created.add(toResponse(saved));
+        }
+
+        return created;
+    }
+
+    @Override
+    @Transactional
+    public DepartmentResponseDto updateDepartment(Long id, DepartmentRequestDto request) {
+        if (request == null) {
+            throw new BadRequestException("Department data is required");
+        }
+        Department existing = findDepartment(id);
+
+        Long bgId = existing.getBgId() != null && existing.getBgId() > 0
+                ? existing.getBgId()
+                : resolveSessionBgId(request.getBgId());
+        Long buId = existing.getBuId() != null && existing.getBuId() > 0
+                ? existing.getBuId()
+                : resolveSessionBuId(request.getBuId());
+        validateParents(bgId, buId);
+
+        String name = validateDepartmentName(request.getDepartmentName(), null);
+        String shortName = normalizeAndValidateShortName(request.getShortName(), null);
+        ValidationUtil.validateSortOrder(request.getSortOrder());
+        StatusUtil.validate(request.getStatus());
+
+        Optional<Department> byName = departmentRepository
+                .findFirstByBuIdAndDepartmentNameIgnoreCase(buId, name);
+        if (byName.isPresent() && !byName.get().getId().equals(id)) {
+            throw new DuplicateResourceException(
+                    "Department Name '" + name + "' already exists for this Business Unit");
         }
 
         if (shortName != null) {
-            boolean shortDuplicate = departmentRepository
-                    .findByBuIdAndShortNameIgnoreCase(
-                            department.getBuId(), shortName)
-                    .stream()
-                    .anyMatch(x -> !x.getId().equals(id));
-            if (shortDuplicate) {
+            Optional<Department> byShort = departmentRepository
+                    .findFirstByBuIdAndShortNameIgnoreCase(buId, shortName);
+            if (byShort.isPresent() && !byShort.get().getId().equals(id)) {
                 throw new DuplicateResourceException(
-                        "Short name already exists: " + shortName);
+                        "Short Name '" + shortName + "' already exists for this Business Unit");
             }
         }
 
-        existing.setBgId(department.getBgId());
-        existing.setBuId(department.getBuId());
+        existing.setBgId(bgId);
+        existing.setBuId(buId);
         existing.setDepartmentName(name);
         existing.setShortName(shortName);
-        existing.setSortOrder(department.getSortOrder());
-        if (department.getStatus() != null) {
-            existing.setStatus(department.getStatus());
+        if (request.getSortOrder() != null) {
+            existing.setSortOrder(request.getSortOrder());
         }
+        if (request.getStatus() != null) {
+            existing.setStatus(request.getStatus());
+        }
+        existing.setUpdatedApp(AppConstants.APP_NAME);
 
-        return departmentRepository.save(existing);
+        return toResponse(departmentRepository.save(existing));
     }
 
     @Override
+    @Transactional
     public void deleteDepartment(Long id) {
-        Department existing = getDepartmentById(id);
+        Department existing = findDepartment(id);
 
         if (assetGroupRepository.existsByAssetOwnerId(id)) {
             throw new BadRequestException(
@@ -171,82 +287,131 @@ public class DepartmentServiceImpl implements DepartmentService {
         departmentRepository.delete(existing);
     }
 
-    /**
-     * Business Unit of the record: an existing unit is kept on update; otherwise it
-     * is taken from the logged-in user's token. The request value is only a fallback
-     * for users without a unit (e.g. group-level admins).
-     */
-    private Long resolveBuId(Long requested, Long existing) {
-        if (existing != null && existing > 0) {
-            return existing;
-        }
+    private Department findDepartment(Long id) {
+        return departmentRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Department not found with id: " + id));
+    }
+
+    private Long resolveSessionBgId(Long requested) {
         return CurrentUser.get()
-                .map(user -> user.buId())
+                .map(AuthUser::bgId)
                 .filter(id -> id != null && id > 0)
                 .orElse(requested);
     }
 
-    private void validateUnit(Long bgId, Long buId) {
-        if (buId == null) {
-            throw new BadRequestException(
-                    "Business Unit id cannot be empty");
-        }
-        BusinessUnit unit = businessUnitRepository.findById(buId)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Business Unit not found with id: " + buId));
-        if (!java.util.Objects.equals(unit.getBgId(), bgId)) {
-            throw new BadRequestException(
-                    "Business Unit does not belong to the Business Group");
-        }
+    private Long resolveSessionBuId(Long requested) {
+        return CurrentUser.get()
+                .map(AuthUser::buId)
+                .filter(id -> id != null && id > 0)
+                .orElse(requested);
     }
 
-    private void validateGroup(Long bgId) {
+    private void validateParents(Long bgId, Long buId) {
         if (bgId == null) {
-            throw new BadRequestException(
-                    "Business Group id cannot be empty");
+            throw new BadRequestException("Business Group ID is required");
         }
-        businessGroupRepository.findById(bgId)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Business Group not found with id: " + bgId));
-    }
-
-    private void validateDepartmentName(String name) {
-        if (name == null || name.trim().isEmpty()) {
-            throw new BadRequestException(
-                    "Department name cannot be empty");
+        if (buId == null) {
+            throw new BadRequestException("Business Unit ID is required");
         }
-        if (name.trim().length() < 2) {
-            throw new BadRequestException(
-                    "Department name must be at least 2 characters");
+        if (!businessGroupRepository.existsById(bgId)) {
+            throw new ResourceNotFoundException("Business Group not found with id: " + bgId);
         }
-        if (name.trim().length() > 50) {
-            throw new BadRequestException(
-                    "Department name cannot exceed 50 characters");
+        BusinessUnit bu = businessUnitRepository.findById(buId)
+                .orElseThrow(() -> new ResourceNotFoundException("Business Unit not found with id: " + buId));
+        if (!Objects.equals(bu.getBgId(), bgId)) {
+            throw new BadRequestException("Business Unit " + buId + " does not belong to Business Group " + bgId);
         }
     }
 
-    private void validateShortName(String shortName) {
-        if (shortName == null || shortName.trim().isEmpty()) {
-            return;
+    private String validateDepartmentName(String rawName, Integer rowNum) {
+        String prefix = rowNum != null ? "Row #" + rowNum + ": " : "";
+        if (rawName == null || rawName.trim().isEmpty()) {
+            throw new BadRequestException(prefix + "Department Name is required");
         }
-        if (shortName.trim().length() < 2) {
-            throw new BadRequestException(
-                    "Short name must be at least 2 characters");
+        String trimmed = rawName.trim();
+        if (trimmed.length() < 2) {
+            throw new BadRequestException(prefix + "Department Name must be at least 2 characters");
         }
-        if (shortName.trim().length() > 100) {
-            throw new BadRequestException(
-                    "Short name cannot exceed 100 characters");
+        if (trimmed.length() > 150) {
+            throw new BadRequestException(prefix + "Department Name cannot exceed 150 characters");
         }
+        return trimmed;
     }
 
-    private String normalizeShortName(String shortName) {
-        if (shortName == null || shortName.trim().isEmpty()) {
+    private String normalizeAndValidateShortName(String rawShortName, Integer rowNum) {
+        if (rawShortName == null || rawShortName.trim().isEmpty()) {
             return null;
         }
-        return shortName.trim();
+        String prefix = rowNum != null ? "Row #" + rowNum + ": " : "";
+        String trimmed = rawShortName.trim();
+        if (trimmed.length() < 2) {
+            throw new BadRequestException(prefix + "Short Name must be at least 2 characters");
+        }
+        if (trimmed.length() > 100) {
+            throw new BadRequestException(prefix + "Short Name cannot exceed 100 characters");
+        }
+        return trimmed;
     }
 
-    private void validateSortOrder(java.math.BigDecimal sortOrder) {
-        ValidationUtil.validateSortOrder(sortOrder);
+    private DepartmentResponseDto toResponse(Department entity) {
+        String groupName = entity.getBgId() != null
+                ? businessGroupRepository.findById(entity.getBgId())
+                        .map(BusinessGroup::getGroupName)
+                        .orElse(null)
+                : null;
+
+        String businessUnitName = entity.getBuId() != null
+                ? businessUnitRepository.findById(entity.getBuId())
+                        .map(BusinessUnit::getBusinessUnit)
+                        .orElse(null)
+                : null;
+
+        String createdUserName = entity.getCreatedUserId() != null
+                ? userRepository.findById(entity.getCreatedUserId()).map(User::getUserName).orElse(null)
+                : null;
+
+        String createdEmpName = entity.getCreatedEmpId() != null
+                ? employeeRepository.findById(entity.getCreatedEmpId())
+                        .map(e -> (e.getEmployeeCode() != null && !e.getEmployeeCode().isBlank()
+                                ? e.getEmployeeCode() + ": "
+                                : "") + e.getEmployeeName())
+                        .orElse(null)
+                : null;
+
+        String updatedUserName = entity.getUpdatedUserId() != null
+                ? userRepository.findById(entity.getUpdatedUserId()).map(User::getUserName).orElse(null)
+                : null;
+
+        String updatedEmpName = entity.getUpdatedEmpId() != null
+                ? employeeRepository.findById(entity.getUpdatedEmpId())
+                        .map(e -> (e.getEmployeeCode() != null && !e.getEmployeeCode().isBlank()
+                                ? e.getEmployeeCode() + ": "
+                                : "") + e.getEmployeeName())
+                        .orElse(null)
+                : null;
+
+        return DepartmentResponseDto.builder()
+                .id(entity.getId())
+                .bgId(entity.getBgId())
+                .groupName(groupName)
+                .buId(entity.getBuId())
+                .businessUnitName(businessUnitName)
+                .departmentName(entity.getDepartmentName())
+                .shortName(entity.getShortName())
+                .sortOrder(entity.getSortOrder())
+                .status(entity.getStatus())
+                .createdUserId(entity.getCreatedUserId())
+                .createdUserName(createdUserName)
+                .createdEmpId(entity.getCreatedEmpId())
+                .createdEmpName(createdEmpName)
+                .createdDatetime(entity.getCreatedDatetime())
+                .createdApp(entity.getCreatedApp())
+                .updatedUserId(entity.getUpdatedUserId())
+                .updatedUserName(updatedUserName)
+                .updatedEmpId(entity.getUpdatedEmpId())
+                .updatedEmpName(updatedEmpName)
+                .updatedDatetime(entity.getUpdatedDatetime())
+                .updatedApp(entity.getUpdatedApp())
+                .build();
     }
 }

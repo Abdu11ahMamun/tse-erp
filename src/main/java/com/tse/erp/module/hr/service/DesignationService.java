@@ -1,18 +1,25 @@
 package com.tse.erp.module.hr.service;
 
-import com.tse.erp.module.hr.entity.Designation;
+import com.tse.erp.module.hr.dto.DesignationRequestDto;
+import com.tse.erp.module.hr.dto.DesignationResponseDto;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 public interface DesignationService {
 
-    List<Designation> getAllDesignations(Long bgId, Long buId);
+    List<DesignationResponseDto> getAllDesignations(
+            Long bgId, Long buId, String designationName, String shortName, Integer status);
 
-    Designation getDesignationById(Long id);
+    DesignationResponseDto getDesignationById(Long id);
 
-    Designation createDesignation(Designation designation);
+    BigDecimal getNextSortOrder(Long buId);
 
-    Designation updateDesignation(Long id, Designation designation);
+    DesignationResponseDto createDesignation(DesignationRequestDto request);
+
+    List<DesignationResponseDto> createDesignationsBulk(List<DesignationRequestDto> requests);
+
+    DesignationResponseDto updateDesignation(Long id, DesignationRequestDto request);
 
     void deleteDesignation(Long id);
 }

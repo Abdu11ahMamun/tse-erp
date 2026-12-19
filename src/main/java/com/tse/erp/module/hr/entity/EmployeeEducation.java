@@ -34,6 +34,9 @@ public class EmployeeEducation extends BaseEntity {
     @Column(name = "institute_name", nullable = false, length = 200)
     private String instituteName;
 
+    @Column(name = "board", length = 150)
+    private String board;
+
     @Column(name = "result", nullable = false, length = 50)
     private String result;
 

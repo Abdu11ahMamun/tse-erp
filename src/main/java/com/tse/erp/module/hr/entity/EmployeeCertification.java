@@ -4,8 +4,6 @@ import com.tse.erp.common.BaseEntity;
 import jakarta.persistence.*;
 import lombok.*;
 
-import java.math.BigDecimal;
-
 @Entity
 @Table(name = "hr_employee_certification")
 @Getter
@@ -31,6 +29,6 @@ public class EmployeeCertification extends BaseEntity {
     @Column(name = "location", nullable = false, length = 150)
     private String location;
 
-    @Column(name = "duration", nullable = false, precision = 5, scale = 2)
-    private BigDecimal duration;
+    @Column(name = "duration", length = 100)
+    private String duration;
 }

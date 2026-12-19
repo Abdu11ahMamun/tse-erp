@@ -7,6 +7,7 @@ import com.tse.erp.exception.ResourceNotFoundException;
 import com.tse.erp.module.admin.dto.UserBuDto;
 import com.tse.erp.module.admin.dto.UserBuRowDto;
 import com.tse.erp.module.admin.dto.UserEmployeeDto;
+import com.tse.erp.module.admin.dto.UserEmployeeHistoryRowDto;
 import com.tse.erp.module.admin.entity.BusinessUnit;
 import com.tse.erp.module.admin.entity.User;
 import com.tse.erp.module.admin.entity.UserBuMap;
@@ -64,6 +65,46 @@ public class UserAssignmentServiceImpl implements UserAssignmentService {
     }
 
     @Override
+    public List<UserEmployeeHistoryRowDto> getEmployeeHistory(Long userId) {
+        findUser(userId);
+        List<UserEmplMap> rows = userEmplMapRepository.findByUserIdOrderByIdAsc(userId);
+        Map<Long, Employee> empById = employeeRepository.findAllById(
+                        rows.stream().map(UserEmplMap::getEmplId).filter(id -> id != null).collect(Collectors.toSet()))
+                .stream()
+                .collect(Collectors.toMap(Employee::getId, emp -> emp));
+
+        return rows.stream()
+                .sorted((a, b) -> {
+                    int aActive = isActive(a.getStatus()) ? 1 : 0;
+                    int bActive = isActive(b.getStatus()) ? 1 : 0;
+                    if (aActive != bActive) {
+                        return Integer.compare(bActive, aActive);
+                    }
+                    long aId = a.getId() != null ? a.getId() : 0L;
+                    long bId = b.getId() != null ? b.getId() : 0L;
+                    return Long.compare(bId, aId);
+                })
+                .map(row -> {
+                    Employee emp = empById.get(row.getEmplId());
+                    return UserEmployeeHistoryRowDto.builder()
+                            .id(row.getId())
+                            .bgId(row.getBgId())
+                            .buId(row.getBuId())
+                            .userId(row.getUserId())
+                            .employeeId(row.getEmplId())
+                            .employeeCode(emp != null ? emp.getEmployeeCode() : null)
+                            .employeeName(emp != null ? emp.getEmployeeName() : null)
+                            .deptId(emp != null ? emp.getDeptId() : null)
+                            .desigId(emp != null ? emp.getDesigId() : null)
+                            .validFromDate(row.getValidFromDate())
+                            .validToDate(row.getValidToDate())
+                            .status(row.getStatus())
+                            .build();
+                })
+                .collect(Collectors.toList());
+    }
+
+    @Override
     @Transactional
     public UserEmployeeDto saveEmployee(Long userId, UserEmployeeDto dto) {
         User user = findUser(userId);
@@ -76,7 +117,7 @@ public class UserAssignmentServiceImpl implements UserAssignmentService {
             for (UserEmplMap row : rows) {
                 if (isActive(row.getStatus())) {
                     row.setStatus(0);
-                    row.setActiveTo(now);
+                    row.setValidToDate(now);
                 }
             }
             userEmplMapRepository.saveAll(rows);
@@ -108,11 +149,17 @@ public class UserAssignmentServiceImpl implements UserAssignmentService {
                     "Employee is already assigned to another user");
         }
 
-        // Same employee already active: kichu bodlano lagbe na
-        boolean alreadyActive = rows.stream().anyMatch(row ->
-                isActive(row.getStatus())
-                        && employeeId.equals(row.getEmplId()));
-        if (alreadyActive) {
+        // Same employee already active: update validFromDate/validToDate on active row
+        UserEmplMap activeSame = rows.stream()
+                .filter(row -> isActive(row.getStatus()) && employeeId.equals(row.getEmplId()))
+                .findFirst()
+                .orElse(null);
+        if (activeSame != null) {
+            activeSame.setBgId(employee.getBgId());
+            activeSame.setBuId(employee.getBuId());
+            activeSame.setValidFromDate(user.getValidFromDate());
+            activeSame.setValidToDate(user.getValidToDate());
+            userEmplMapRepository.save(activeSame);
             return getEmployee(userId);
         }
 
@@ -121,17 +168,18 @@ public class UserAssignmentServiceImpl implements UserAssignmentService {
         for (UserEmplMap row : rows) {
             if (isActive(row.getStatus())) {
                 row.setStatus(0);
-                row.setActiveTo(now);
                 rowsToSave.add(row);
             }
         }
 
         // Notun link
         UserEmplMap next = new UserEmplMap();
+        next.setBgId(employee.getBgId());
+        next.setBuId(employee.getBuId());
         next.setUserId(userId);
         next.setEmplId(employeeId);
-        next.setActiveFrom(user.getFromDate() != null ? user.getFromDate() : now);
-        next.setActiveTo(user.getToDate());
+        next.setValidFromDate(user.getValidFromDate() != null ? user.getValidFromDate() : now);
+        next.setValidToDate(user.getValidToDate());
         next.setStatus(1);
         rowsToSave.add(next);
 

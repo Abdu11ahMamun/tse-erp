@@ -1,18 +1,25 @@
 package com.tse.erp.module.hr.service;
 
-import com.tse.erp.module.hr.entity.Department;
+import com.tse.erp.module.hr.dto.DepartmentRequestDto;
+import com.tse.erp.module.hr.dto.DepartmentResponseDto;
 
+import java.math.BigDecimal;
 import java.util.List;
 
 public interface DepartmentService {
 
-    List<Department> getAllDepartments(Long bgId, Long buId);
+    List<DepartmentResponseDto> getAllDepartments(
+            Long bgId, Long buId, String departmentName, String shortName, Integer status);
 
-    Department getDepartmentById(Long id);
+    DepartmentResponseDto getDepartmentById(Long id);
 
-    Department createDepartment(Department department);
+    BigDecimal getNextSortOrder(Long buId);
 
-    Department updateDepartment(Long id, Department department);
+    DepartmentResponseDto createDepartment(DepartmentRequestDto request);
+
+    List<DepartmentResponseDto> createDepartmentsBulk(List<DepartmentRequestDto> requests);
+
+    DepartmentResponseDto updateDepartment(Long id, DepartmentRequestDto request);
 
     void deleteDepartment(Long id);
 }

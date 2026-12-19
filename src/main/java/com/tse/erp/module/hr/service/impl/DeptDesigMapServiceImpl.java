@@ -1,25 +1,40 @@
 package com.tse.erp.module.hr.service.impl;
 
+import com.tse.erp.common.AppConstants;
 import com.tse.erp.common.StatusUtil;
 import com.tse.erp.exception.BadRequestException;
 import com.tse.erp.exception.DuplicateResourceException;
 import com.tse.erp.exception.ResourceNotFoundException;
+import com.tse.erp.module.admin.entity.BusinessGroup;
 import com.tse.erp.module.admin.entity.BusinessUnit;
+import com.tse.erp.module.admin.entity.User;
 import com.tse.erp.module.admin.repository.BusinessGroupRepository;
 import com.tse.erp.module.admin.repository.BusinessUnitRepository;
+import com.tse.erp.module.admin.repository.UserRepository;
+import com.tse.erp.module.hr.dto.DeptDesigMapRequestDto;
+import com.tse.erp.module.hr.dto.DeptDesigMapResponseDto;
 import com.tse.erp.module.hr.entity.Department;
 import com.tse.erp.module.hr.entity.DeptDesigMap;
 import com.tse.erp.module.hr.entity.Designation;
-import com.tse.erp.module.hr.repository.DepartmentGroupRepository;
 import com.tse.erp.module.hr.repository.DepartmentRepository;
 import com.tse.erp.module.hr.repository.DeptDesigMapRepository;
-import com.tse.erp.module.hr.repository.DesignationGroupRepository;
 import com.tse.erp.module.hr.repository.DesignationRepository;
+import com.tse.erp.module.hr.repository.EmployeeRepository;
 import com.tse.erp.module.hr.service.DeptDesigMapService;
+import com.tse.erp.security.AuthUser;
+import com.tse.erp.security.CurrentUser;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 
 @Service
 @RequiredArgsConstructor
@@ -28,150 +43,283 @@ public class DeptDesigMapServiceImpl implements DeptDesigMapService {
     private final DeptDesigMapRepository deptDesigMapRepository;
     private final BusinessGroupRepository businessGroupRepository;
     private final BusinessUnitRepository businessUnitRepository;
+    private final UserRepository userRepository;
+    private final EmployeeRepository employeeRepository;
     private final DepartmentRepository departmentRepository;
-    private final DepartmentGroupRepository departmentGroupRepository;
     private final DesignationRepository designationRepository;
-    private final DesignationGroupRepository designationGroupRepository;
 
     @Override
-    public List<DeptDesigMap> getAllMappings(Long buId) {
-        if (buId == null) {
-            return deptDesigMapRepository.findAllByOrderByIdDesc();
-        }
-        return deptDesigMapRepository.findByBuIdOrderByIdDesc(buId);
-    }
-
-    @Override
-    public DeptDesigMap getMappingById(Long id) {
-        return deptDesigMapRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Mapping not found with id: " + id));
-    }
-
-    @Override
-    public DeptDesigMap createMapping(DeptDesigMap mapping) {
-        validateAll(mapping);
-        StatusUtil.validate(mapping.getStatus());
-
-        boolean exists = !deptDesigMapRepository
-                .findByBuIdAndDeptIdAndDesigId(
-                        mapping.getBuId(),
-                        mapping.getDeptId(),
-                        mapping.getDesigId())
-                .isEmpty();
-        if (exists) {
-            throw new DuplicateResourceException(
-                    "This Department and Designation mapping already exists for the selected Business Unit");
-        }
-
-        mapping.setId(null);
-        return deptDesigMapRepository.save(mapping);
-    }
-
-    @Override
-    public DeptDesigMap updateMapping(Long id, DeptDesigMap mapping) {
-        DeptDesigMap existing = getMappingById(id);
-
-        validateAll(mapping);
-        StatusUtil.validate(mapping.getStatus());
-
-        boolean duplicateExists = deptDesigMapRepository
-                .findByBuIdAndDeptIdAndDesigId(
-                        mapping.getBuId(),
-                        mapping.getDeptId(),
-                        mapping.getDesigId())
+    public List<DeptDesigMapResponseDto> getAllMappings(
+            Long bgId, Long buId, Long deptId, Long desigId, Integer status) {
+        return deptDesigMapRepository.searchMappings(bgId, buId, deptId, desigId, status)
                 .stream()
-                .anyMatch(x -> !x.getId().equals(id));
-        if (duplicateExists) {
-            throw new DuplicateResourceException(
-                    "This Department and Designation mapping already exists for the selected Business Unit");
-        }
-
-        existing.setBgId(mapping.getBgId());
-        existing.setBuId(mapping.getBuId());
-        existing.setDeptId(mapping.getDeptId());
-        existing.setDesigId(mapping.getDesigId());
-        if (mapping.getStatus() != null) {
-            existing.setStatus(mapping.getStatus());
-        }
-
-        return deptDesigMapRepository.save(existing);
+                .map(this::toResponse)
+                .toList();
     }
 
     @Override
+    public DeptDesigMapResponseDto getMappingById(Long id) {
+        return toResponse(findMapping(id));
+    }
+
+    @Override
+    @Transactional
+    public DeptDesigMapResponseDto createMapping(DeptDesigMapRequestDto request) {
+        if (request == null) {
+            throw new BadRequestException("Mapping data is required");
+        }
+        Long bgId = resolveSessionBgId(request.getBgId());
+        Long buId = resolveSessionBuId(request.getBuId());
+        validateReferences(bgId, buId, request.getDeptId(), request.getDesigId(), null);
+        StatusUtil.validate(request.getStatus());
+
+        if (deptDesigMapRepository.existsByBuIdAndDeptIdAndDesigId(buId, request.getDeptId(), request.getDesigId())) {
+            throw new DuplicateResourceException(
+                    "This Department and Designation mapping already exists for this Business Unit");
+        }
+
+        DeptDesigMap entity = DeptDesigMap.builder()
+                .bgId(bgId)
+                .buId(buId)
+                .deptId(request.getDeptId())
+                .desigId(request.getDesigId())
+                .build();
+
+        entity.setStatus(request.getStatus() != null ? request.getStatus() : 1);
+        entity.setCreatedApp(AppConstants.APP_NAME);
+
+        return toResponse(deptDesigMapRepository.save(entity));
+    }
+
+    @Override
+    @Transactional
+    public List<DeptDesigMapResponseDto> createMappingsBulk(List<DeptDesigMapRequestDto> requests) {
+        if (requests == null || requests.isEmpty()) {
+            throw new BadRequestException("At least one Designation Department Mapping entry is required");
+        }
+
+        List<DeptDesigMapResponseDto> created = new ArrayList<>();
+        Map<Long, Set<String>> seenPairsByBu = new HashMap<>();
+
+        for (int i = 0; i < requests.size(); i++) {
+            DeptDesigMapRequestDto request = requests.get(i);
+            int rowNum = i + 1;
+            if (request == null) {
+                throw new BadRequestException("Row #" + rowNum + ": Mapping data is required");
+            }
+
+            Long bgId = resolveSessionBgId(request.getBgId());
+            Long buId = resolveSessionBuId(request.getBuId());
+            validateReferences(bgId, buId, request.getDeptId(), request.getDesigId(), rowNum);
+            StatusUtil.validate(request.getStatus());
+
+            Set<String> seenPairs = seenPairsByBu.computeIfAbsent(buId, k -> new HashSet<>());
+            String pairKey = request.getDeptId() + ":" + request.getDesigId();
+            if (!seenPairs.add(pairKey)) {
+                throw new DuplicateResourceException(
+                        "Row #" + rowNum + ": Duplicate Designation selected in bulk entry");
+            }
+
+            if (deptDesigMapRepository.existsByBuIdAndDeptIdAndDesigId(
+                    buId, request.getDeptId(), request.getDesigId())) {
+                throw new DuplicateResourceException(
+                        "Row #" + rowNum + ": This Department and Designation mapping already exists for this Business Unit");
+            }
+
+            DeptDesigMap entity = DeptDesigMap.builder()
+                    .bgId(bgId)
+                    .buId(buId)
+                    .deptId(request.getDeptId())
+                    .desigId(request.getDesigId())
+                    .build();
+            entity.setStatus(request.getStatus() != null ? request.getStatus() : 1);
+            entity.setCreatedApp(AppConstants.APP_NAME);
+
+            DeptDesigMap saved = deptDesigMapRepository.saveAndFlush(entity);
+            created.add(toResponse(saved));
+        }
+
+        return created;
+    }
+
+    @Override
+    @Transactional
+    public DeptDesigMapResponseDto updateMapping(Long id, DeptDesigMapRequestDto request) {
+        if (request == null) {
+            throw new BadRequestException("Mapping data is required");
+        }
+        DeptDesigMap existing = findMapping(id);
+
+        Long bgId = existing.getBgId() != null && existing.getBgId() > 0
+                ? existing.getBgId()
+                : resolveSessionBgId(request.getBgId());
+        Long buId = existing.getBuId() != null && existing.getBuId() > 0
+                ? existing.getBuId()
+                : resolveSessionBuId(request.getBuId());
+
+        validateReferences(bgId, buId, request.getDeptId(), request.getDesigId(), null);
+        StatusUtil.validate(request.getStatus());
+
+        Optional<DeptDesigMap> dup = deptDesigMapRepository
+                .findFirstByBuIdAndDeptIdAndDesigId(buId, request.getDeptId(), request.getDesigId());
+        if (dup.isPresent() && !dup.get().getId().equals(id)) {
+            throw new DuplicateResourceException(
+                    "This Department and Designation mapping already exists for this Business Unit");
+        }
+
+        existing.setBgId(bgId);
+        existing.setBuId(buId);
+        existing.setDeptId(request.getDeptId());
+        existing.setDesigId(request.getDesigId());
+        if (request.getStatus() != null) {
+            existing.setStatus(request.getStatus());
+        }
+        existing.setUpdatedApp(AppConstants.APP_NAME);
+
+        return toResponse(deptDesigMapRepository.save(existing));
+    }
+
+    @Override
+    @Transactional
     public void deleteMapping(Long id) {
-        DeptDesigMap existing = getMappingById(id);
+        DeptDesigMap existing = findMapping(id);
         deptDesigMapRepository.delete(existing);
     }
 
-    private void validateAll(DeptDesigMap mapping) {
-        if (mapping.getBgId() == null) {
-            throw new BadRequestException(
-                    "Business Group id cannot be empty");
+    private DeptDesigMap findMapping(Long id) {
+        return deptDesigMapRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Mapping not found with id: " + id));
+    }
+
+    private Long resolveSessionBgId(Long requested) {
+        return CurrentUser.get()
+                .map(AuthUser::bgId)
+                .filter(id -> id != null && id > 0)
+                .orElse(requested);
+    }
+
+    private Long resolveSessionBuId(Long requested) {
+        return CurrentUser.get()
+                .map(AuthUser::buId)
+                .filter(id -> id != null && id > 0)
+                .orElse(requested);
+    }
+
+    private void validateReferences(Long bgId, Long buId, Long deptId, Long desigId, Integer rowNum) {
+        String prefix = rowNum != null ? "Row #" + rowNum + ": " : "";
+        if (bgId == null) {
+            throw new BadRequestException(prefix + "Business Group ID is required");
         }
-        if (mapping.getBuId() == null) {
-            throw new BadRequestException(
-                    "Business Unit id cannot be empty");
+        if (buId == null) {
+            throw new BadRequestException(prefix + "Business Unit ID is required");
         }
-        if (mapping.getDeptId() == null) {
-            throw new BadRequestException(
-                    "Department cannot be empty");
+        if (deptId == null) {
+            throw new BadRequestException(prefix + "Department is required");
         }
-        if (mapping.getDesigId() == null) {
-            throw new BadRequestException(
-                    "Designation cannot be empty");
+        if (desigId == null) {
+            throw new BadRequestException(prefix + "Designation is required");
         }
 
-        businessGroupRepository.findById(mapping.getBgId())
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Business Group not found with id: "
-                                + mapping.getBgId()));
-
-        BusinessUnit bu = businessUnitRepository.findById(mapping.getBuId())
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Business Unit not found with id: "
-                                + mapping.getBuId()));
-        if (!mapping.getBgId().equals(bu.getBgId())) {
-            throw new BadRequestException(
-                    "Business Unit does not belong to selected Business Group");
+        if (!businessGroupRepository.existsById(bgId)) {
+            throw new ResourceNotFoundException("Business Group not found with id: " + bgId);
+        }
+        BusinessUnit bu = businessUnitRepository.findById(buId)
+                .orElseThrow(() -> new ResourceNotFoundException("Business Unit not found with id: " + buId));
+        if (!Objects.equals(bu.getBgId(), bgId)) {
+            throw new BadRequestException("Business Unit " + buId + " does not belong to Business Group " + bgId);
         }
 
-        Department department = departmentRepository
-                .findById(mapping.getDeptId())
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Department not found with id: "
-                                + mapping.getDeptId()));
+        Department department = departmentRepository.findById(deptId)
+                .orElseThrow(() -> new ResourceNotFoundException("Department not found with id: " + deptId));
         if (!Integer.valueOf(1).equals(department.getStatus())) {
-            throw new BadRequestException(
-                    "Selected Department is not active");
+            throw new BadRequestException(prefix + "Selected Department is not active");
         }
-        if (!mapping.getBgId().equals(department.getBgId())) {
-            throw new BadRequestException(
-                    "Department does not belong to selected Business Group");
-        }
-        if (departmentGroupRepository.findByDeptIdAndBuId(
-                mapping.getDeptId(), mapping.getBuId()).isEmpty()) {
-            throw new BadRequestException(
-                    "Department is not mapped to selected Business Unit");
+        if (!Objects.equals(bgId, department.getBgId()) || !Objects.equals(buId, department.getBuId())) {
+            throw new BadRequestException(prefix + "Selected Department does not belong to this Business Group and Business Unit");
         }
 
-        Designation designation = designationRepository
-                .findById(mapping.getDesigId())
-                .orElseThrow(() -> new ResourceNotFoundException(
-                        "Designation not found with id: "
-                                + mapping.getDesigId()));
+        Designation designation = designationRepository.findById(desigId)
+                .orElseThrow(() -> new ResourceNotFoundException("Designation not found with id: " + desigId));
         if (!Integer.valueOf(1).equals(designation.getStatus())) {
-            throw new BadRequestException(
-                    "Selected Designation is not active");
+            throw new BadRequestException(prefix + "Selected Designation is not active");
         }
-        if (!mapping.getBgId().equals(designation.getBgId())) {
-            throw new BadRequestException(
-                    "Designation does not belong to selected Business Group");
+        if (!Objects.equals(bgId, designation.getBgId()) || !Objects.equals(buId, designation.getBuId())) {
+            throw new BadRequestException(prefix + "Selected Designation does not belong to this Business Group and Business Unit");
         }
-        if (designationGroupRepository.findByDesigIdAndBuId(
-                mapping.getDesigId(), mapping.getBuId()).isEmpty()) {
-            throw new BadRequestException(
-                    "Designation is not mapped to selected Business Unit");
-        }
+    }
+
+    private DeptDesigMapResponseDto toResponse(DeptDesigMap entity) {
+        String groupName = entity.getBgId() != null
+                ? businessGroupRepository.findById(entity.getBgId())
+                        .map(BusinessGroup::getGroupName)
+                        .orElse(null)
+                : null;
+
+        String businessUnitName = entity.getBuId() != null
+                ? businessUnitRepository.findById(entity.getBuId())
+                        .map(BusinessUnit::getBusinessUnit)
+                        .orElse(null)
+                : null;
+
+        String departmentName = entity.getDeptId() != null
+                ? departmentRepository.findById(entity.getDeptId())
+                        .map(Department::getDepartmentName)
+                        .orElse(null)
+                : null;
+
+        String designationName = entity.getDesigId() != null
+                ? designationRepository.findById(entity.getDesigId())
+                        .map(Designation::getDesignationName)
+                        .orElse(null)
+                : null;
+
+        String createdUserName = entity.getCreatedUserId() != null
+                ? userRepository.findById(entity.getCreatedUserId()).map(User::getUserName).orElse(null)
+                : null;
+
+        String createdEmpName = entity.getCreatedEmpId() != null
+                ? employeeRepository.findById(entity.getCreatedEmpId())
+                        .map(e -> (e.getEmployeeCode() != null && !e.getEmployeeCode().isBlank()
+                                ? e.getEmployeeCode() + ": "
+                                : "") + e.getEmployeeName())
+                        .orElse(null)
+                : null;
+
+        String updatedUserName = entity.getUpdatedUserId() != null
+                ? userRepository.findById(entity.getUpdatedUserId()).map(User::getUserName).orElse(null)
+                : null;
+
+        String updatedEmpName = entity.getUpdatedEmpId() != null
+                ? employeeRepository.findById(entity.getUpdatedEmpId())
+                        .map(e -> (e.getEmployeeCode() != null && !e.getEmployeeCode().isBlank()
+                                ? e.getEmployeeCode() + ": "
+                                : "") + e.getEmployeeName())
+                        .orElse(null)
+                : null;
+
+        return DeptDesigMapResponseDto.builder()
+                .id(entity.getId())
+                .bgId(entity.getBgId())
+                .groupName(groupName)
+                .buId(entity.getBuId())
+                .businessUnitName(businessUnitName)
+                .deptId(entity.getDeptId())
+                .departmentName(departmentName)
+                .desigId(entity.getDesigId())
+                .designationName(designationName)
+                .status(entity.getStatus())
+                .createdUserId(entity.getCreatedUserId())
+                .createdUserName(createdUserName)
+                .createdEmpId(entity.getCreatedEmpId())
+                .createdEmpName(createdEmpName)
+                .createdDatetime(entity.getCreatedDatetime())
+                .createdApp(entity.getCreatedApp())
+                .updatedUserId(entity.getUpdatedUserId())
+                .updatedUserName(updatedUserName)
+                .updatedEmpId(entity.getUpdatedEmpId())
+                .updatedEmpName(updatedEmpName)
+                .updatedDatetime(entity.getUpdatedDatetime())
+                .updatedApp(entity.getUpdatedApp())
+                .build();
     }
 }

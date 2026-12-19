@@ -50,6 +50,25 @@ public class UserServiceImpl implements UserService {
     }
 
     @Override
+    public List<Map<String, Object>> getActiveEmployeeAssignments() {
+        List<UserEmplMap> activeMaps = userEmplMapRepository.findByStatus(1);
+        Map<Long, User> usersById = userRepository.findAllById(
+                        activeMaps.stream().map(UserEmplMap::getUserId).toList())
+                .stream()
+                .collect(java.util.stream.Collectors.toMap(User::getId, u -> u));
+
+        return activeMaps.stream().map(m -> {
+            Map<String, Object> item = new HashMap<>();
+            User u = usersById.get(m.getUserId());
+            item.put("userId", m.getUserId());
+            item.put("employeeId", m.getEmplId());
+            item.put("userName", u != null ? u.getUserName() : null);
+            item.put("fullName", u != null ? u.getFullName() : null);
+            return item;
+        }).toList();
+    }
+
+    @Override
     public User getUserById(Long id) {
         User user = userRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(
@@ -112,17 +131,19 @@ public class UserServiceImpl implements UserService {
             user.setDeptId(employee.getDeptId());
             user.setDesigId(employee.getDesigId());
         }
-        // fromDate, toDate request theke jemon ashe temon save hoy
+        // validFromDate, validToDate request theke jemon ashe temon save hoy
 
         User saved = userRepository.save(user);
         ensureUnitMapped(saved);
 
         if (employee != null) {
             UserEmplMap map = new UserEmplMap();
+            map.setBgId(employee.getBgId());
+            map.setBuId(employee.getBuId());
             map.setUserId(saved.getId());
             map.setEmplId(employee.getId());
-            map.setActiveFrom(saved.getFromDate());
-            map.setActiveTo(saved.getToDate());
+            map.setValidFromDate(saved.getValidFromDate());
+            map.setValidToDate(saved.getValidToDate());
             map.setStatus(1);
             userEmplMapRepository.save(map);
             saved.setEmployeeId(employee.getId());
@@ -168,18 +189,40 @@ public class UserServiceImpl implements UserService {
             }
         }
 
-        // Org data: request-e value thakle tobei bodlay (null hole purono thake)
-        if (user.getBgId() != null) {
-            existing.setBgId(user.getBgId());
-        }
-        if (user.getBuId() != null) {
-            existing.setBuId(user.getBuId());
-        }
-        if (user.getDeptId() != null) {
-            existing.setDeptId(user.getDeptId());
-        }
-        if (user.getDesigId() != null) {
-            existing.setDesigId(user.getDesigId());
+        // Employee assignment on update: persist admin_users_empl_map when changed/assigned
+        Employee assignedEmployee = null;
+        if (user.getEmployeeId() != null) {
+            assignedEmployee = employeeRepository.findById(user.getEmployeeId())
+                    .orElseThrow(() -> new ResourceNotFoundException(
+                            "Employee not found with id: " + user.getEmployeeId()));
+            if (!Integer.valueOf(1).equals(assignedEmployee.getStatus())) {
+                throw new BadRequestException("Selected Employee is not active");
+            }
+            boolean assignedElsewhere = userEmplMapRepository
+                    .findByEmplIdAndStatus(user.getEmployeeId(), 1).stream()
+                    .anyMatch(m -> !id.equals(m.getUserId()));
+            if (assignedElsewhere) {
+                throw new DuplicateResourceException(
+                        "Employee is already assigned to another user");
+            }
+            existing.setBgId(assignedEmployee.getBgId());
+            existing.setBuId(assignedEmployee.getBuId());
+            existing.setDeptId(assignedEmployee.getDeptId());
+            existing.setDesigId(assignedEmployee.getDesigId());
+        } else {
+            // Org data: request-e value thakle tobei bodlay (null hole purono thake)
+            if (user.getBgId() != null) {
+                existing.setBgId(user.getBgId());
+            }
+            if (user.getBuId() != null) {
+                existing.setBuId(user.getBuId());
+            }
+            if (user.getDeptId() != null) {
+                existing.setDeptId(user.getDeptId());
+            }
+            if (user.getDesigId() != null) {
+                existing.setDesigId(user.getDesigId());
+            }
         }
 
         existing.setUserName(userName);
@@ -188,8 +231,8 @@ public class UserServiceImpl implements UserService {
         existing.setMobileNo(mobile);
         existing.setRoleId(user.getRoleId());
         existing.setUserTypeId(user.getUserTypeId());
-        existing.setFromDate(user.getFromDate());
-        existing.setToDate(user.getToDate());
+        existing.setValidFromDate(user.getValidFromDate());
+        existing.setValidToDate(user.getValidToDate());
         existing.setIsAndroidFixed(user.getIsAndroidFixed());
         existing.setAndroidId(user.getAndroidId());
         if (user.getStatus() != null) {
@@ -205,6 +248,7 @@ public class UserServiceImpl implements UserService {
 
         User saved = userRepository.save(existing);
         ensureUnitMapped(saved);
+        syncEmployeeMapping(saved, assignedEmployee);
         attachEmployeeId(saved);
         return saved;
     }
@@ -366,10 +410,10 @@ public class UserServiceImpl implements UserService {
     }
 
     private void validateDates(User user) {
-        if (user.getFromDate() != null && user.getToDate() != null
-                && user.getFromDate().isAfter(user.getToDate())) {
+        if (user.getValidFromDate() != null && user.getValidToDate() != null
+                && !user.getValidFromDate().isBefore(user.getValidToDate())) {
             throw new BadRequestException(
-                    "Valid From Date cannot be after Valid To Date");
+                    "Validate From Date must be before Validate To Date");
         }
     }
 
@@ -393,6 +437,53 @@ public class UserServiceImpl implements UserService {
         }
         row.setStatus(1);
         userBuMapRepository.save(row);
+    }
+
+    private void syncEmployeeMapping(User user, Employee assignedEmployee) {
+        if (user.getId() == null) {
+            return;
+        }
+        List<UserEmplMap> existingMaps = userEmplMapRepository.findByUserIdOrderByIdAsc(user.getId());
+        if (assignedEmployee == null) {
+            for (UserEmplMap map : existingMaps) {
+                if (Integer.valueOf(1).equals(map.getStatus())) {
+                    map.setStatus(0);
+                    userEmplMapRepository.save(map);
+                }
+            }
+            return;
+        }
+
+        // Check if the assigned employee is ALREADY the active row (if unchanged, update active row only)
+        UserEmplMap activeSameMap = null;
+        for (UserEmplMap map : existingMaps) {
+            boolean isMapActive = Integer.valueOf(1).equals(map.getStatus());
+            if (isMapActive && assignedEmployee.getId().equals(map.getEmplId()) && activeSameMap == null) {
+                activeSameMap = map;
+            } else if (isMapActive) {
+                map.setStatus(0);
+                userEmplMapRepository.save(map);
+            }
+        }
+
+        if (activeSameMap != null) {
+            activeSameMap.setBgId(assignedEmployee.getBgId());
+            activeSameMap.setBuId(assignedEmployee.getBuId());
+            activeSameMap.setValidFromDate(user.getValidFromDate());
+            activeSameMap.setValidToDate(user.getValidToDate());
+            activeSameMap.setStatus(1);
+            userEmplMapRepository.save(activeSameMap);
+        } else {
+            UserEmplMap nextMap = new UserEmplMap();
+            nextMap.setBgId(assignedEmployee.getBgId());
+            nextMap.setBuId(assignedEmployee.getBuId());
+            nextMap.setUserId(user.getId());
+            nextMap.setEmplId(assignedEmployee.getId());
+            nextMap.setValidFromDate(user.getValidFromDate());
+            nextMap.setValidToDate(user.getValidToDate());
+            nextMap.setStatus(1);
+            userEmplMapRepository.save(nextMap);
+        }
     }
 
     // bgId/buId dile exist ar match kore kina check

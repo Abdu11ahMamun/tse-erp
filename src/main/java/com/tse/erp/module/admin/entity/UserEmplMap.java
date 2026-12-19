@@ -17,15 +17,21 @@ public class UserEmplMap extends BaseEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    @Column(name = "bg_id", nullable = false)
+    private Long bgId;
+
+    @Column(name = "bu_id", nullable = false)
+    private Long buId;
+
     @Column(name = "user_id", nullable = false)
     private Long userId;
 
     @Column(name = "empl_id", nullable = false)
     private Long emplId;
 
-    @Column(name = "active_from")
-    private java.time.LocalDateTime activeFrom;
+    @Column(name = "valid_from_date")
+    private java.time.LocalDateTime validFromDate;
 
-    @Column(name = "active_to")
-    private java.time.LocalDateTime activeTo;
+    @Column(name = "valid_to_date")
+    private java.time.LocalDateTime validToDate;
 }

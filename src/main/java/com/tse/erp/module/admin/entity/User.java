@@ -18,10 +18,10 @@ public class User extends BaseEntity {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(name = "bg_id")
+    @Column(name = "bg_id", nullable = false)
     private Long bgId;
 
-    @Column(name = "bu_id")
+    @Column(name = "bu_id", nullable = false)
     private Long buId;
 
     @Column(name = "dept_id")
@@ -50,12 +50,11 @@ public class User extends BaseEntity {
     @Column(name = "password")
     private String password;
 
+    @Column(name = "valid_from_date")
+    private LocalDateTime validFromDate;
 
-    @Column(name = "from_date")
-    private LocalDateTime fromDate;
-
-    @Column(name = "to_date")
-    private LocalDateTime toDate;
+    @Column(name = "valid_to_date")
+    private LocalDateTime validToDate;
 
     @Column(name = "role_id")
     private Long roleId;

@@ -32,6 +32,8 @@ import com.tse.erp.module.hr.repository.LevelOfEducationRepository;
 import com.tse.erp.module.hr.repository.MobileNotificationRepository;
 import com.tse.erp.module.hr.service.EmployeeService;
 import com.tse.erp.module.hr.validation.HrLookupValidator;
+import com.tse.erp.security.AuthUser;
+import com.tse.erp.security.CurrentUser;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -105,6 +107,8 @@ public class EmployeeServiceImpl implements EmployeeService {
     @Transactional
     public Employee createEmployee(Employee employee) {
         StatusUtil.validate(employee.getStatus());
+        employee.setBgId(resolveSessionBgId(employee.getBgId()));
+        employee.setBuId(resolveSessionBuId(employee.getBuId()));
         Employee target = new Employee();
         validateAndApply(target, employee, null);
         if (employee.getStatus() != null) {
@@ -121,6 +125,10 @@ public class EmployeeServiceImpl implements EmployeeService {
     public Employee updateEmployee(Long id, Employee employee) {
         Employee existing = getEmployeeById(id);
         StatusUtil.validate(employee.getStatus());
+        employee.setBgId(resolveSessionBgId(
+                employee.getBgId() != null ? employee.getBgId() : existing.getBgId()));
+        employee.setBuId(resolveSessionBuId(
+                employee.getBuId() != null ? employee.getBuId() : existing.getBuId()));
         validateAndApply(existing, employee, id);
         if (employee.getStatus() != null) {
             existing.setStatus(employee.getStatus());
@@ -170,8 +178,9 @@ public class EmployeeServiceImpl implements EmployeeService {
             throw new BadRequestException(
                     "Department does not belong to selected Business Group");
         }
-        if (departmentGroupRepository.findByDeptIdAndBuId(
-                source.getDeptId(), buId).isEmpty()) {
+        boolean deptBelongsToBu = buId.equals(department.getBuId())
+                || !departmentGroupRepository.findByDeptIdAndBuId(source.getDeptId(), buId).isEmpty();
+        if (!deptBelongsToBu) {
             throw new BadRequestException(
                     "Department is not mapped to selected Business Unit");
         }
@@ -192,8 +201,9 @@ public class EmployeeServiceImpl implements EmployeeService {
             throw new BadRequestException(
                     "Designation does not belong to selected Business Group");
         }
-        if (designationGroupRepository.findByDesigIdAndBuId(
-                source.getDesigId(), buId).isEmpty()) {
+        boolean desigBelongsToBu = buId.equals(designation.getBuId())
+                || !designationGroupRepository.findByDesigIdAndBuId(source.getDesigId(), buId).isEmpty();
+        if (!desigBelongsToBu) {
             throw new BadRequestException(
                     "Designation is not mapped to selected Business Unit");
         }
@@ -206,15 +216,15 @@ public class EmployeeServiceImpl implements EmployeeService {
         // Employment Type (ET), Work Schedule (WS), Probation Status (PS)
         if (source.getEmploymentTypeId() != null) {
             loadEmploymentType(source.getEmploymentTypeId(), "ET",
-                    "Employment Type", bgId);
+                    "Employment Type", bgId, buId);
         }
         if (source.getWorkScheduleId() != null) {
             loadEmploymentType(source.getWorkScheduleId(), "WS",
-                    "Work Schedule", bgId);
+                    "Work Schedule", bgId, buId);
         }
         if (source.getProbationStatusId() != null) {
             loadEmploymentType(source.getProbationStatusId(), "PS",
-                    "Probation Status", bgId);
+                    "Probation Status", bgId, buId);
         }
 
         // Employee Status (ES): date flag thakle Resigned Date required
@@ -222,7 +232,7 @@ public class EmployeeServiceImpl implements EmployeeService {
         if (source.getEmployeeStatusId() != null) {
             EmploymentType es = loadEmploymentType(
                     source.getEmployeeStatusId(), "ES",
-                    "Employee Status", bgId);
+                    "Employee Status", bgId, buId);
             dateRequired = Boolean.TRUE.equals(es.getIsDateFieldRequired());
         }
 
@@ -235,11 +245,11 @@ public class EmployeeServiceImpl implements EmployeeService {
 
         Integer probationaryPeriod = optInt(
                 source.getProbationaryPeriod(), "Probationary period", 1, 24);
-        // Joining Date + probation (month), request-er value ignore
-        LocalDate probationCompletionDate =
-                (source.getJoiningDate() != null && probationaryPeriod != null)
+        LocalDate probationCompletionDate = source.getProbationCompletionDate() != null
+                ? source.getProbationCompletionDate()
+                : ((source.getJoiningDate() != null && probationaryPeriod != null)
                         ? source.getJoiningDate().plusMonths(probationaryPeriod)
-                        : null;
+                        : null);
 
         if (dateRequired && source.getResignedDate() == null) {
             throw new BadRequestException(
@@ -251,7 +261,7 @@ public class EmployeeServiceImpl implements EmployeeService {
             throw new BadRequestException(
                     "Resigned date cannot be before joining date");
         }
-        LocalDate resignedDate = dateRequired ? source.getResignedDate() : null;
+        LocalDate resignedDate = source.getResignedDate();
 
         Integer noticePeriod = optInt(
                 source.getNoticePeriod(), "Notice period", 0, 12);
@@ -302,9 +312,9 @@ public class EmployeeServiceImpl implements EmployeeService {
         target.setReportingOfficerId(reportingOfficerId);
     }
 
-    // Employment Type table-er record: active, category match, same BG
+    // Employment Type table-er record: active, category match, same BG & BU
     private EmploymentType loadEmploymentType(
-            Long id, String category, String label, Long bgId) {
+            Long id, String category, String label, Long bgId, Long buId) {
         EmploymentType t = employmentTypeRepository.findById(id)
                 .orElseThrow(() -> new ResourceNotFoundException(
                         label + " not found with id: " + id));
@@ -320,7 +330,25 @@ public class EmployeeServiceImpl implements EmployeeService {
             throw new BadRequestException(
                     label + " does not belong to selected Business Group");
         }
+        if (t.getBuId() != null && !buId.equals(t.getBuId())) {
+            throw new BadRequestException(
+                    label + " does not belong to selected Business Unit");
+        }
         return t;
+    }
+
+    private Long resolveSessionBgId(Long requested) {
+        return CurrentUser.get()
+                .map(AuthUser::bgId)
+                .filter(id -> id != null && id > 0)
+                .orElse(requested);
+    }
+
+    private Long resolveSessionBuId(Long requested) {
+        return CurrentUser.get()
+                .map(AuthUser::buId)
+                .filter(id -> id != null && id > 0)
+                .orElse(requested);
     }
 
     // =========================================
@@ -415,22 +443,15 @@ public class EmployeeServiceImpl implements EmployeeService {
             }
         }
 
-        // Height / Weight (optional)
-        BigDecimal height = optDecimal(source.getHeight(), "Height",
-                new BigDecimal("30"), new BigDecimal("300"));
-        BigDecimal weight = optDecimal(source.getWeight(), "Weight",
-                new BigDecimal("1"), new BigDecimal("500"));
+        // Height / Weight (optional; number only, matches NUMERIC(5,2))
+        BigDecimal height = optNumberDecimal(source.getHeight(), "Height (Feet)");
+        BigDecimal weight = optNumberDecimal(source.getWeight(), "Weight (Kg)");
 
-        // IDs (optional, dile format + unique)
+        // NID (optional; numbers only, max 20 digits matching column length)
         String nid = ValidationUtil.optionalPattern(
-                source.getNid(), "National ID", 17,
-                "^([0-9]{10}|[0-9]{13}|[0-9]{17})$",
-                "National ID must be 10, 13 or 17 digits");
-        if (nid != null && employeeRepository.findByNid(nid).stream()
-                .anyMatch(x -> selfId == null || !x.getId().equals(selfId))) {
-            throw new DuplicateResourceException(
-                    "National ID already exists: " + nid);
-        }
+                source.getNid(), "National ID", 20,
+                "^[0-9]+$",
+                "National ID must contain numbers only");
 
         String passportNo = ValidationUtil.optionalPattern(
                 source.getPassportNo(), "Passport no", 20,
@@ -492,9 +513,9 @@ public class EmployeeServiceImpl implements EmployeeService {
     private void validateContact(
             Employee source, Employee target, Long selfId) {
         String presentAddress = optText(
-                source.getPresentAddress(), "Present address", 10, 500);
+                source.getPresentAddress(), "Present address", 1, 500);
         String permanentAddress = optText(
-                source.getPermanentAddress(), "Permanent address", 10, 500);
+                source.getPermanentAddress(), "Permanent address", 1, 500);
         String district = optText(source.getDistrict(), "District", 1, 100);
         String thana = optText(source.getThana(), "Thana", 1, 100);
 
@@ -712,20 +733,15 @@ public class EmployeeServiceImpl implements EmployeeService {
         return v;
     }
 
-    // Optional decimal: range + max 2 decimal place
-    private BigDecimal optDecimal(
-            BigDecimal v, String label, BigDecimal min, BigDecimal max) {
+    // Optional non-negative decimal (fits NUMERIC(5,2)) without artificial range caps
+    private BigDecimal optNumberDecimal(BigDecimal v, String label) {
         if (v == null) {
             return null;
         }
-        if (v.compareTo(min) < 0 || v.compareTo(max) > 0) {
+        if (v.compareTo(BigDecimal.ZERO) < 0
+                || v.compareTo(new BigDecimal("999.99")) > 0) {
             throw new BadRequestException(
-                    label + " must be between " + min.toPlainString()
-                            + " and " + max.toPlainString());
-        }
-        if (v.stripTrailingZeros().scale() > 2) {
-            throw new BadRequestException(
-                    label + " allows maximum 2 decimal places");
+                    label + " must be a valid number up to 999.99");
         }
         return v.setScale(2, RoundingMode.HALF_UP);
     }

@@ -320,6 +320,8 @@ public class EmployeeProfileServiceImpl implements EmployeeProfileService {
                 row.getMajorGroup(), "Major/Group", 150);
         String instituteName = ValidationUtil.requiredText(
                 row.getInstituteName(), "Institute name", 2, 200);
+        String board = ValidationUtil.optionalText(
+                row.getBoard(), "Board", 150);
         String result = ValidationUtil.requiredText(
                 row.getResult(), "Result", 1, 50);
         BigDecimal cgpaMarks = ValidationUtil.positiveDecimal(
@@ -338,6 +340,7 @@ public class EmployeeProfileServiceImpl implements EmployeeProfileService {
 
         row.setMajorGroup(majorGroup);
         row.setInstituteName(instituteName);
+        row.setBoard(board);
         row.setResult(result);
         row.setCgpaMarks(cgpaMarks);
         row.setScaleMarks(scaleMarks);
@@ -351,6 +354,7 @@ public class EmployeeProfileServiceImpl implements EmployeeProfileService {
         target.setDegreeId(source.getDegreeId());
         target.setMajorGroup(source.getMajorGroup());
         target.setInstituteName(source.getInstituteName());
+        target.setBoard(source.getBoard());
         target.setResult(source.getResult());
         target.setCgpaMarks(source.getCgpaMarks());
         target.setScaleMarks(source.getScaleMarks());
@@ -371,8 +375,8 @@ public class EmployeeProfileServiceImpl implements EmployeeProfileService {
                 row.getTrainingYear(), "Training year"));
         row.setInstituteName(ValidationUtil.requiredText(
                 row.getInstituteName(), "Institute name", 2, 200));
-        row.setDuration(ValidationUtil.positiveDecimal(
-                row.getDuration(), "Duration", true));
+        row.setDuration(ValidationUtil.optionalText(
+                row.getDuration(), "Duration", 150));
         row.setLocation(ValidationUtil.requiredText(
                 row.getLocation(), "Location", 1, 150));
     }
@@ -396,8 +400,8 @@ public class EmployeeProfileServiceImpl implements EmployeeProfileService {
                 row.getInstituteName(), "Institute", 2, 200));
         row.setLocation(ValidationUtil.requiredText(
                 row.getLocation(), "Location", 1, 150));
-        row.setDuration(ValidationUtil.positiveDecimal(
-                row.getDuration(), "Duration", true));
+        row.setDuration(ValidationUtil.optionalText(
+                row.getDuration(), "Duration", 100));
     }
 
     private void copyCertification(
